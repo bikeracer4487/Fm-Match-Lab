@@ -17,6 +17,14 @@ enum : uintptr_t {
     vslot_interface_release = 2,     // Windows vtable[1]
     fn_match_dtor      = FM27_RVA(fn_match_dtor, 0x49875d0),  // 0x4968820 (from Mac release helper 0x3186590)
 };
+// Per-player totals record: goals, then yellow and red cards. 27.1 moved both 4 bytes on (27.1.1 saved match, 7-1:
+// the goal bytes matched the registry's 8 goals for all 45 players only at +0x8f, the yellows only at +0xaa;
+// the old offsets read 26 "scorers" and 12 "red cards").
+#if !defined(__aarch64__) && (FM27_MAC_BUILD == 2505117 || FM27_MAC_BUILD == 2511875)
+enum : uintptr_t { tr_goals = 0x8f, tr_yellows = 0xaa };
+#else
+enum : uintptr_t { tr_goals = 0x8b, tr_yellows = 0xa6 };
+#endif
 
 static uint32_t person_key(unsigned char* player) {
     void* iface = *at<void**>(g_interface);
@@ -94,7 +102,7 @@ static void desktop_player_totals(unsigned char* match) {
             if (matches != 1) { identity_ok = false; continue; }
             checked++;
             fprintf(log_file, "%s{\"side\":%u,\"roster_index\":%u,\"native_id\":%u,\"goals\":%u,\"yellow_cards\":%u,\"red_cards\":%u,\"ip_position\":%u,\"oop_position\":%u}",
-                    comma ? "," : "", side, index, *(unsigned*)(actor + p_native_id), stats[0x8b], stats[0xa6], stats[0xa7], *(unsigned*)(actor + p_cell_ip),
+                    comma ? "," : "", side, index, *(unsigned*)(actor + p_native_id), stats[tr_goals], stats[tr_yellows], stats[tr_yellows + 1], *(unsigned*)(actor + p_cell_ip),
                     *(unsigned*)(actor + p_cell_oop));
             comma = true;
         }
