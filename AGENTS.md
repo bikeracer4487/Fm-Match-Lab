@@ -34,7 +34,12 @@ python3.12 -m venv .venv && .venv/bin/pip install UnityPy
 .venv/bin/python scripts/build_native_mac.py   # rebuild only the engine host (setup.py calls it)
 .venv/bin/python scripts/run.py            # the app at http://127.0.0.1:18765
 .venv/bin/python -m unittest discover tests
+FM27_INTEGRATION=1 .venv/bin/python -m unittest tests.test_integration   # opt-in: replays your newest saved match twice (Steam on, FM27 closed)
 ```
+
+After an FM27 patch: `build_native_mac.py` refuses any build it hasn't mapped (`BUILDS` in that file). It builds arm64
+when that build is mapped for arm64, otherwise x86_64 under Rosetta (`--arch` overrides). Mapping a new build:
+`docs/MACOS.md`, "Updating after an FM27 patch". `FM27_GAME_ROOT` points the host at a kept copy of an older build.
 
 `requirements.txt` lists the optional packages (numpy for `optimise.py`, fmsave for squads from saves, capstone for
 `port/map/`). The tests must pass before every commit; `tests/test_boundary.py` is the publishing boundary.
@@ -85,7 +90,8 @@ How to design and read one:
   assistant manage live. Prefer instant-result matches.
 
 Write findings up in plain language: what changed, by how much (per game and per season), how sure, and the
-mechanism (more chances, better chances, fewer chances conceded). `docs/studies/` has six worked examples.
+mechanism (more chances, better chances, fewer chances conceded). `docs/studies/` has a page per study (01-30) and an
+index (`README.md`); follow their layout and add new studies to the index.
 
 ## Coding conventions
 
@@ -98,7 +104,9 @@ mechanism (more chances, better chances, fewer chances conceded). `docs/studies/
 - Generated outputs go to the git-ignored `runs/`, `private/`, `build/` or `data/`, never next to tracked files. Pass
   absolute paths to the host: the engine changes the working directory.
 - Docs and study pages are plain language: what changed, by how much, how sure, the mechanism.
-- Commit messages: one line saying what changed and the result. Commit locally; never push (see below).
+- Commit messages: one line saying what changed and the result. Commit locally; never push. The public repository
+  is a separate snapshot made by `scripts/public_snapshot.py DEST`. It never pushes and runs the tests with
+  `FM27_PUBLISH_CHECK=1`. Text between `private:start` and `private:end` HTML comments is stripped from the public copy.
 
 
 ## Where things are
@@ -117,6 +125,8 @@ mechanism (more chances, better chances, fewer chances conceded). `docs/studies/
 | `port/mac_host/` | the engine host (C++), built by `scripts/build_native_mac.py` |
 | `port/map/` | address mapping and data readers (IL2CPP enums, effectiveness record) |
 | `port/validation/` | the original study scripts (Studies 1-6) and the resumable runner `overnight.py` |
+| `scripts/install.sh` | one-line installer (`curl … \| bash`); `tests/test_install.py` checks the README shows its line |
+| `docs/MACOS.md` | how the Mac host works, its limits, updating after an FM27 patch |
 | `docs/RESEARCH.md` | host options and research switches (attribute and record writes, dumps) |
 | `docs/studies/` | study pages: design, results, caveats, how to reproduce |
 | `port/REPORT.md` | the technical notebook: how each engine function was found and checked |
