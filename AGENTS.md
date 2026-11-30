@@ -104,9 +104,13 @@ index (`README.md`); follow their layout and add new studies to the index.
 - Generated outputs go to the git-ignored `runs/`, `private/`, `build/` or `data/`, never next to tracked files. Pass
   absolute paths to the host: the engine changes the working directory.
 - Docs and study pages are plain language: what changed, by how much, how sure, the mechanism.
-- Commit messages: one line saying what changed and the result. Commit locally; never push. The public repository
-  is a separate snapshot made by `scripts/public_snapshot.py DEST`. It never pushes and runs the tests with
-  `FM27_PUBLISH_CHECK=1`. Text between `private:start` and `private:end` HTML comments is stripped from the public copy.
+- Commit messages: one line saying what changed and the result. Push to `origin` (the user's own fork) when the user
+  asks, with the local git identity.
+- **This is the user's own fork.** Upstream's machinery for publishing anonymously does not apply here: anonymous
+  commit identity, UTC-only dates, `FM27_PUBLISH_CHECK`, a separate public snapshot, `private:start`/`private:end`
+  blocks, the `engine_research/` and `HANDOFF.md` exclusions, rules against pushing. Remove any of it you come across
+  (including in upstream changes merged later) and tell the user what you removed. Keep the Rules above about game
+  files and the user's personal details: the fork is public on GitHub, so those still protect the user.
 
 
 ## Where things are

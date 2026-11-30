@@ -189,7 +189,3 @@ bytes), personal paths, and any term listed in your own git-ignored `private/per
 name, machine name). Screenshots in `docs/images/` are of the sample match in sample mode, where the app shows
 generic names. Run `.venv/bin/python -m unittest discover tests` before every commit.
 
-`scripts/public_snapshot.py` prepares a public copy in a separate repository: it copies the tracked files, commits
-them under an anonymous identity with UTC times, and runs the tests with `FM27_PUBLISH_CHECK=1` (which also checks
-every commit's author and time zone). It never pushes.
-
