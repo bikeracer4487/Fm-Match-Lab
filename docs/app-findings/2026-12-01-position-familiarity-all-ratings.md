@@ -1,6 +1,6 @@
 # Position familiarity over all fourteen ratings: the slot's rating costs at most about 0.9 attribute points, the ratings around it about 0.3 a group; the app's steps are far too harsh
 
-**Status:** provisional: Part D's swap check is still running. Supersedes `2026-12-01-position-familiarity.md`.
+**Status:** final (Parts A, C and D). Supersedes `2026-12-01-position-familiarity.md`.
 **Study:** docs/studies/35-position-neighbours.md (with 33-position-familiarity.md) · **Runs:** runs/study35-partA, runs/study35-partD (not committed) · **Game:** FM27 27.1.1 · **Finished:** 1 December 2026 (Part A)
 **Evidence label for the app:** FM27 measured (FM27 Match Lab, Studies 35 and 33; Study 17b agrees)
 
@@ -129,10 +129,44 @@ Measured cost per level → E = cost ÷ 0.0315 → factor = 1 − 0.105 × E.
 - **Goalkeepers are not covered.** Their rating is shot-stopping and costs far more (Studies 17b and 21: at 10, about
   0.7 more goals conceded a game).
 
+## The swap check (Part D)
+
+Two starters exchange slots, each keeping his saved ratings, against the unchanged match: about 2,400 paired replays a
+swap, 19 saved matches, every player levelled to 12. The rule above predicts each swap from both players' ratings.
+
+| Swap | Measured, xPts (t) | Predicted by the rule, xPts (SE) | Difference (t) |
+|---|---|---|---|
+| Full back and winger (FB-W) | −0.015 (−1.0) | −0.062 (0.009) | +0.047 (+2.6) |
+| Centre back and DM/MC (CB-M) | −0.024 (−1.5) | −0.083 (0.010) | +0.059 (+3.1) |
+| DM/MC and attacking midfielder (MC-AM) | −0.009 (−0.6) | −0.065 (0.008) | +0.056 (+3.1) |
+| Winger and striker (W-ST) | +0.009 (+0.6) | −0.029 (0.006) | +0.038 (+2.3) |
+
+- **The rule overstates what a swap costs.** On average the four swaps cost −0.010 expected points a game, against
+  −0.060 predicted.
+- **Shared luck doesn't explain the gap.** All four share one unchanged match, whose own luck has a standard error of
+  0.012, so the gap of +0.050 is about four times that.
+- **The order is right, at about half the scale.** Compared with each other, which cancels the shared match, the four
+  follow the rule at 0.56 times its size (SE 0.25). The centre back and midfielder swap costs most and the winger and
+  striker swap least, in both.
+- **So a real swap costs between a fifth and a half of what the rule says.** Per player moved to a slot he is rated 1
+  at, that is roughly 0.2-0.4 attribute points rather than 0.8.
+- **Why is not known.** The swaps use the two players' real, mixed ratings, while Part A set whole groups to one level.
+  Part A's slot cost may also partly come from the teammates' random ratings around the player (the design limit "one
+  player at a time").
+- **For the app,** the rule is an upper bound on the cost of playing someone out of position. That is one more reason
+  why its familiarity steps (×0.35 at 5, ×0.10 below) are far too harsh.
+
+What this means for the parameters:
+
+- **Use the rule's figures as the most a familiarity step should cost.** The suggested factors in the table are
+  already mild (×0.91 at 5 and below), and the swaps say the truth is milder still.
+- **The app could take half the rule's E** (×0.95 at 5 and below for the slot). That is within what Part D supports,
+  but not solid; the difference from the table (about 0.4 attribute points at the lowest ratings) is just above the
+  app's threshold.
+
 ## Not answered
 
-- **Part D,** the swap check (running): whether the rule predicts two real starters exchanging slots.
 - **How quickly a position is learned** (`learnabilityRules`): this happens between matches.
 
 **History:** 1 December 2026: first version (Part A with Part C). Replaces `2026-12-01-position-familiarity.md`, whose
-slot-only figures it confirms.
+slot-only figures it confirms. Same day: Part D's swap check added; the rule overstates real swaps (final).

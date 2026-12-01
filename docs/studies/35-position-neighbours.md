@@ -1,6 +1,6 @@
 # Study 35: what a player out of position costs, counting the positions around his slot
 
-**Status:** Part A (with Part C) done, 1 December 2026, 14,972 random replays, FM27 27.1.1. Part D (four swaps) is running again, after a first run that did not move the players (see Part D).
+**Status:** done, 1 December 2026, FM27 27.1.1: Part A (with Part C), 14,972 random replays; Part D (four swaps), 11,845 replays, after a first run that did not move the players and was discarded (see Part D).
 Part B was not run: it was only to run if one of Part A's terms reached |t| ≥ 3, and none did.
 The lineup app wrote the design (its `docs/superpowers/specs/2026-12-01-fm27-position-familiarity-neighbours-lab-study-design.md`).
 
@@ -28,6 +28,8 @@ ratings: the slot's own rating, the ratings of the positions next to it, and eve
   at 1 alone costs −0.029 (t −3.5), the in-possession rating −0.022 (t −2.7). They cannot be told apart (difference
   t 0.6). The forum's claim that only the in-possession position counts does not hold.
 - **No position group differs** from the pooled result at |t| ≥ 3.
+- **Real swaps cost less than the rule says** (Part D). Two starters exchanging slots cost a fifth to a half of what
+  the rule predicts from their saved ratings, and the order of the four swaps is right. The rule is an upper bound.
 - **Study 17b adds up from these figures.** Ten players at 10 in the slot, next to it and elsewhere: 10 × (−0.016 −
   0.007 − 0.013) = −0.36 expected points, against 17b's −0.30. Only the slot, at 10: 10 × −0.016 = −0.16, against
   17b's −0.10. So 17b's larger cost is ten small costs from the ratings around the slot, which add up.
@@ -108,7 +110,7 @@ These are the costs for one outfield starter against 20 (natural), per game, wit
 - **Minutes.** Starters low in their slot play 91 minutes against 95 for naturals: the assistant takes them off a
   little sooner.
 
-## Part D: four swaps (running)
+## Part D: four swaps
 
 Two starters exchange slots, each keeping his saved ratings, against the unchanged match:
 
@@ -117,8 +119,30 @@ Two starters exchange slots, each keeping his saved ratings, against the unchang
 - a central midfielder and an attacking midfielder;
 - a winger and the striker.
 
-There are about 2,400 paired replays a swap (19 saved matches × 125 seeds). The rule from Part A, applied to both
-players' saved ratings, predicts each swap's cost, and the report compares the two.
+There are about 2,400 paired replays a swap: 11,845 replays of 19 saved matches × 125 seeds, every player levelled to
+12. The rule from Part A, applied to both players' saved ratings, predicts each swap's cost.
+
+| Swap | Measured, xPts (t) | Predicted by the rule, xPts (SE) | Difference (t) |
+|---|---|---|---|
+| Full back and winger (FB-W) | −0.015 (−1.0) | −0.062 (0.009) | +0.047 (+2.6) |
+| Centre back and DM/MC (CB-M) | −0.024 (−1.5) | −0.083 (0.010) | +0.059 (+3.1) |
+| DM/MC and attacking midfielder (MC-AM) | −0.009 (−0.6) | −0.065 (0.008) | +0.056 (+3.1) |
+| Winger and striker (W-ST) | +0.009 (+0.6) | −0.029 (0.006) | +0.038 (+2.3) |
+
+- **The rule overstates what a swap costs.** On average the four swaps cost −0.010 expected points a game, against
+  −0.060 predicted.
+- **Shared luck doesn't explain the gap.** All four share one unchanged match, whose own luck has a standard error of
+  0.012, so the gap of +0.050 is about four times that.
+- **The order is right, at about half the scale.** Compared with each other, which cancels the shared match, the four
+  follow the rule at 0.56 times its size (SE 0.25). The centre back and midfielder swap costs most and the winger and
+  striker swap least, in both.
+- **So a real swap costs between a fifth and a half of what the rule says.** Per player moved to a slot he is rated 1
+  at, that is roughly 0.2-0.4 attribute points rather than 0.8.
+- **Why is not known.** The swaps use the two players' real, mixed ratings, while Part A set whole groups to one level.
+  Part A's slot cost may also partly come from the teammates' random ratings around the player (the design limit "one
+  player at a time").
+- **For the app,** the rule is an upper bound on the cost of playing someone out of position. That is one more reason
+  why its familiarity steps (×0.35 at 5, ×0.10 below) are far too harsh.
 
 **The first run measured nothing,** and was discarded.
 - **What it did.** It exchanged the two players' places in the lineup. The host reorders the squad, and each player
