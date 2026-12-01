@@ -179,9 +179,15 @@ def find_pairs(slots):
     return out
 
 
+SWAPPED = tuple(range(15)) + (39, 40)   # what --level leaves apart: the position ratings and the feet
+
+
 def swap(base, side, pair):
-    """A copy of the scenario with the players in lineup places pair exchanged (each takes the other's slot)."""
-    s = copy.deepcopy(base); lu = s['teams'][side]['lineup']; a, b = pair; lu[a], lu[b] = lu[b], lu[a]
+    """A copy of the scenario in which the starters in lineup places pair exchange slots: each gets the other's position
+    ratings and feet, which is all that tells two levelled players apart. Exchanging lineup places does not do it: the
+    host reorders the roster but the engine keeps each player where he was (a striker put in goal conceded no more)."""
+    s = copy.deepcopy(base); t = s['teams'][side]; pa, pb = (t['players'][t['lineup'][j]]['attributes'] for j in pair)
+    for j in SWAPPED: pa[j], pb[j] = pb[j], pa[j]
     return s
 
 

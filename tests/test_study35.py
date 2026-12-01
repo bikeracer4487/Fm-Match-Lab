@@ -156,10 +156,18 @@ class DesignD(unittest.TestCase):
         want = {k: after.get(k, 0) + before.get(k, 0) for k in set(after) | set(before)}
         self.assertEqual({k: round(v, 9) for k, v in pred.items() if abs(v) > 1e-12}, {k: round(v, 9) for k, v in want.items() if abs(v) > 1e-12})
 
-    def test_swap_exchanges_lineup_places(self):
-        b = base(); s = S.swap(b, 0, (4, 9))
-        self.assertEqual(s['teams'][0]['lineup'][4], 9); self.assertEqual(s['teams'][0]['lineup'][9], 4)
-        self.assertEqual(b['teams'][0]['lineup'][4], 4)
+    def test_swap_exchanges_ratings_and_feet_not_lineup_places(self):
+        # Exchanging lineup places does not move players on the pitch (a striker swapped into goal conceded no more), so a
+        # swap gives each player the other's position ratings (ids 0-14) and feet (39, 40): all that --level leaves apart.
+        b = base(); t = b['teams'][0]; pa, pb = t['lineup'][4], t['lineup'][9]
+        for j in list(range(15)) + [39, 40]: t['players'][pa]['attributes'][j] = 3; t['players'][pb]['attributes'][j] = 17
+        t['players'][pa]['attributes'][20] = 60; t['players'][pb]['attributes'][20] = 65
+        s = S.swap(b, 0, (4, 9)); u = s['teams'][0]
+        self.assertEqual(u['lineup'], t['lineup'])
+        for j in list(range(15)) + [39, 40]:
+            self.assertEqual(u['players'][pa]['attributes'][j], 17); self.assertEqual(u['players'][pb]['attributes'][j], 3)
+        self.assertEqual((u['players'][pa]['attributes'][20], u['players'][pb]['attributes'][20]), (60, 65))
+        self.assertEqual(t['players'][pa]['attributes'][0], 3)
 
 
 MEASURES = S.MEASURES
