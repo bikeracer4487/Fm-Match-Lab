@@ -109,6 +109,45 @@ class PilotChecks(unittest.TestCase):
         self.assertEqual(S.differ_share(rows), 0.75)
 
 
+SLOTS = [(0, 0), (4, 4), (3, 3), (3, 3), (2, 2), (5, 5), (5, 7), (10, 7), (11, 11), (12, 12), (12, 12)]   # rating ids of each slot (in, out of possession)
+
+
+def pos_config(**levels):
+    c = config(); c['pos'] = [20] * 11
+    for j, v in levels.items(): c['pos'][int(j[1:])] = v
+    return c
+
+
+class Positions(unittest.TestCase):
+    def test_draw_positions_frequencies(self):
+        rng = random.Random(2); pos = []
+        for _ in range(20000): pos += S.draw(rng, positions=True)['pos']
+        share = lambda v: pos.count(v) / len(pos)
+        self.assertAlmostEqual(share(20), 0.5, delta=0.01)
+        for v in S.POSITION: self.assertAlmostEqual(share(v), 0.5 / len(S.POSITION), delta=0.006)
+        self.assertEqual(set(pos), {20, *S.POSITION})
+
+    def test_draw_without_positions_unchanged(self):
+        d = S.draw(random.Random(3)); self.assertNotIn('pos', d); self.assertEqual(d, S.draw(random.Random(3), positions=False))
+
+    def test_positions_written_to_played_slots(self):
+        s, _ = S.apply_config(base(), 0, XI, pos_config(j3=10, j6=5, j0=5), [('A', ID1)], SLOTS); p = s['teams'][0]['players']
+        self.assertEqual(p[3]['attributes'][3], 10)
+        self.assertEqual((p[6]['attributes'][5], p[6]['attributes'][7], p[6]['attributes'][4]), (5, 5, 10))   # both slots, nothing else
+        self.assertEqual(p[1]['attributes'][4], 20)              # natural is written too
+        self.assertEqual(p[0]['attributes'][0], 10)              # the goalkeeper's rating is not drawn
+        self.assertEqual(p[15]['attributes'][:15], [10] * 15)    # substitutes unchanged
+
+    def test_no_slots_no_position_change(self):
+        s, _ = S.apply_config(base(), 0, XI, pos_config(j3=10), [('A', ID1)]); self.assertEqual(s['teams'][0]['players'][3]['attributes'][:15], [10] * 15)
+
+    def test_dump_mismatches_with_positions(self):
+        cfg = pos_config(j3=8); natural = dump(base()); applied = dump(S.apply_config(base(), 0, XI, cfg, [('A', ID1)], SLOTS)[0])
+        self.assertEqual(S.dump_mismatches(cfg, XI, applied, natural, 0, [('A', ID1)], SLOTS), [])
+        applied['teams'][0]['players'][3]['attributes'][3] = 20
+        msgs = S.dump_mismatches(cfg, XI, applied, natural, 0, [('A', ID1)], SLOTS); self.assertEqual(len(msgs), 1); self.assertIn('slot 3', msgs[0])
+
+
 try:
     import numpy
     HAVE_NUMPY = True
@@ -116,16 +155,18 @@ except ImportError: HAVE_NUMPY = False
 MEASURES = ('xPts', 'Pts', 'xGD', 'GD', 'GA', 'xGA', 'GF', 'xGF')
 
 
-def synthetic_rows(n, seed=5, matches=5):
+def synthetic_rows(n, seed=5, matches=5, positions=False):
     """Rows as load_rows returns them, with known effects: -0.07 per outfield starter at condition 80, -0.10 per one
-    at sharpness 50, +0.02 per in-game point of outfield attribute shift, a constant per match, noise sd 1."""
+    at sharpness 50, +0.02 per in-game point of outfield attribute shift, a constant per match, noise sd 1; with
+    positions, -0.15 per outfield starter at position rating 8."""
     rng = random.Random(seed); const = [rng.gauss(0, 0.5) for _ in range(matches)]; rows = []
     for c in range(n):
-        d = S.draw(rng); shift = [3.0 * s for s in d['sign']]; out = range(1, 11)
+        d = S.draw(rng, positions=positions); shift = [3.0 * s for s in d['sign']]; out = range(1, 11)
         y = (-0.07 * sum(d['cond'][j] == 80 for j in out) - 0.10 * sum(d['sharp'][j] == 50 for j in out)
              + 0.02 * sum(shift[j] for j in out) + const[c % matches] + rng.gauss(0, 1))
+        if positions: y -= 0.15 * sum(d['pos'][j] == 8 for j in out)
         rows.append({'c': c, 'k': c % matches, **d, 'shift': shift, 'groups': GROUPS, 'm': {k: y for k in MEASURES}, 'minutes': [90.0] * 11})
-    return rows, {'matches': [{'xi': XI, 'side': 0} for _ in range(matches)]}
+    return rows, {'matches': [{'xi': XI, 'side': 0} for _ in range(matches)], 'positions': positions}
 
 
 @unittest.skipUnless(HAVE_NUMPY, 'numpy not installed')
@@ -135,6 +176,19 @@ class Analysis(unittest.TestCase):
         coef = lambda name: (f['b'][f['names'].index(name)], f['se'][f['names'].index(name)])
         for name, true in (('cond80|OUT', -0.07), ('sharp50|OUT', -0.10), ('cond90|OUT', 0.0), ('attr|CB', 0.02)):
             b, se = coef(name); self.assertLess(abs(b - true), 4 * se, name)
+
+    def test_fit_recovers_position_effect(self):
+        rows, meta = synthetic_rows(8000, positions=True); f = S.fit(rows, meta, 'xPts', False)
+        coef = lambda name: (f['b'][f['names'].index(name)], f['se'][f['names'].index(name)])
+        for name, true in (('pos8|OUT', -0.15), ('pos18|OUT', 0.0), ('cond80|OUT', -0.07)):
+            b, se = coef(name); self.assertLess(abs(b - true), 4 * se, name)
+
+    def test_matrix_columns_with_positions(self):
+        rows, meta = synthetic_rows(50, positions=True)
+        Z, names = S.matrix(rows, meta, False); self.assertEqual(Z.shape, (50, 36 + 2 * len(S.POSITION)))
+        self.assertEqual(len(S.matrix(rows, meta, True)[1]), 76 + 6 * len(S.POSITION))
+        r = rows[7]; self.assertEqual(Z[7, names.index('pos10|OUT')], sum(r['pos'][j] == 10 for j in range(1, 11)))
+        self.assertNotIn('pos10|GK', names)
 
     def test_fit_skips_missing_configs(self):
         rows, meta = synthetic_rows(3000); rows = [r for r in rows if r['c'] % 3]
@@ -169,12 +223,12 @@ class Analysis(unittest.TestCase):
         self.assertEqual(S.starter_minutes(r, 0, XI), [94.0] * 4 + [63.0] + [94.0] * 6)
 
 
-def write_study(folder, n, seed=9, matches=5):
+def write_study(folder, n, seed=9, matches=5, positions=False):
     """A study folder with synthetic design.json, meta.json and results.jsonl in the runner's format."""
     import json
     rng = random.Random(seed); configs, lines = [], []
     for c in range(n):
-        d = S.draw(rng); k = c % matches; configs.append({'c': c, 'k': k, 'seed': c // matches + 1, **d, 'shift': [3.0 * s for s in d['sign']]})
+        d = S.draw(rng, positions=positions); k = c % matches; configs.append({'c': c, 'k': k, 'seed': c // matches + 1, **d, 'shift': [3.0 * s for s in d['sign']]})
         xg = [round(rng.uniform(0.3, 2.5), 4) for _ in range(2)]
         lines.append({'exp': 'P', 'cond': f'P|{c}|{k}', 'seed': c // matches + 1, 'score': [rng.randint(0, 3), rng.randint(0, 3)], 'xg': xg,
                       'subs': [[0, 70.0, 9, 12, 9]], 'end': 94.0})
@@ -182,7 +236,7 @@ def write_study(folder, n, seed=9, matches=5):
            'competition': 'Sky_Bet_League_Two', 'xi': XI} for k in range(matches)]
     (folder / 'design.json').write_text(json.dumps({'configs': configs}))
     (folder / 'meta.json').write_text(json.dumps({'title': 'Study 31', 'team': 'Any', 'matches': ms, 'fixtures': matches, 'configs': n,
-                                                   'pilot': n, 'control_seeds': 20, 'fields': [], 'problems': []}))
+                                                   'pilot': n, 'control_seeds': 20, 'fields': [], 'problems': [], 'positions': positions}))
     (folder / 'results.jsonl').write_text(''.join(json.dumps(l) + '\n' for l in lines))
 
 
@@ -195,6 +249,12 @@ class Report(unittest.TestCase):
                   'Per-position curves', 'Minutes', 'For Part B'):
             self.assertIn(h, text)
         self.assertNotIn('nan', text.lower()); self.assertNotIn('Home0', text)   # no team names from the save
+        self.assertNotIn('Position familiarity', text)
+
+    def test_report_positions_section(self):
+        out = Path(tempfile.mkdtemp()); write_study(out, 400, positions=True)
+        S.report(argparse.Namespace(out=str(out), season_games=46)); text = (out / 'report.md').read_text()
+        self.assertIn('Position familiarity curve', text); self.assertIn('| 8 |', text); self.assertNotIn('nan', text.lower())
 
 
 class Level(unittest.TestCase):

@@ -8,7 +8,7 @@ regression with a constant per saved match gives the cost of one player at each 
 and per position), the value of a point of every attribute, and whether the cost grows with the player's quality.
 
   .venv/bin/python port/validation/study31_player_condition.py build runs/study31 --team "Your Club" [--exclude Friendly]
-        [--configs 15000] [--pilot 2000] [--seed 31] [--level 12] [--tactic preset:Gegenpress] [--familiarity 80]
+        [--configs 15000] [--pilot 2000] [--seed 31] [--level 12] [--tactic preset:Gegenpress] [--familiarity 80] [--positions]
         [--team "Another Club" ...]
   .venv/bin/python port/validation/study31_player_condition.py pilot runs/study31 [--workers 6]   # checks, then noise
   .venv/bin/python port/validation/study31_player_condition.py run runs/study31 [--workers 6]     # resumable
@@ -18,6 +18,8 @@ and per position), the value of a point of every attribute, and whether the cost
 squads: run it at several levels (same --seed, so the same draws) to see whether the costs depend on ability.
 --tactic puts a preset or .fmf tactic on your side (the XI is picked by position for it, as in the lab's tactic studies);
 --familiarity holds tactical familiarity for both sides, so tactics are compared at equal familiarity.
+--positions also draws each outfield starter's rating for the slot he plays (natural 20 half the time, otherwise 18, 15,
+13, 10, 8 or 5), for the cost of playing one player out of position.
 
 Matches come from the backup of every match FM27 saved (src/match_backup.py). Results stay in the study folder; keep it
 under the git-ignored runs/. Design: OUT/design.json (levels, attribute signs and realised shifts per starter).
@@ -31,6 +33,7 @@ from random_study import GK_ONLY, GROUP_OF
 
 CONDITION = (90, 85, 80, 70, 60)
 SHARPNESS = (90, 75, 60, 50, 35)
+POSITION = (18, 15, 13, 10, 8, 5)           # with --positions: an outfield starter's rating for the slot he plays (20 = natural)
 STEP = 3                                    # in-game attribute points (stored values are x5, 5-100)
 SKIP = {'LeftFoot', 'RightFoot'}
 HIDDEN = {'Consistency', 'Dirtiness', 'ImportantMatches', 'InjuryProneness', 'Versatility'}   # not in the app's rating
@@ -43,10 +46,13 @@ NAME = re.compile(r'^(?P<home>.+)_v_(?P<away>.+)_(?P<seed>\d+)_VER_fm\.pkm$')
 def level(rng, levels): return 100 if rng.random() < 0.5 else rng.choice(levels)
 
 
-def draw(rng, n=11):
-    """One configuration: per starter a condition level, a sharpness level and an attribute sign (-1, 0, +1)."""
-    return {'cond': [level(rng, CONDITION) for _ in range(n)], 'sharp': [level(rng, SHARPNESS) for _ in range(n)],
-            'sign': [rng.choice((-1, 0, 0, 1)) for _ in range(n)]}
+def draw(rng, n=11, positions=False):
+    """One configuration: per starter a condition level, a sharpness level and an attribute sign (-1, 0, +1); with
+    positions also a position rating (20 half the time, otherwise one of POSITION)."""
+    d = {'cond': [level(rng, CONDITION) for _ in range(n)], 'sharp': [level(rng, SHARPNESS) for _ in range(n)],
+         'sign': [rng.choice((-1, 0, 0, 1)) for _ in range(n)]}
+    if positions: d['pos'] = [20 if rng.random() < 0.5 else rng.choice(POSITION) for _ in range(n)]
+    return d
 
 
 def attribute_fields():
@@ -78,9 +84,10 @@ def familiarity_env(level):
     return {'FM27_MAC_EXEC_FIELDS': ','.join([f'{x}:{o}={level}' for x in (0, 1) for o in areas] + [f'{x}:{o}=50' for x in (0, 1) for o in (0x19, 0x1a)])}
 
 
-def apply_config(base, side, xi, cfg, fields):
+def apply_config(base, side, xi, cfg, fields, slots=None):
     """A copy of the scenario with one configuration applied to side's team; returns (scenario, realised mean attribute
-    shift per starter in in-game points). xi = [(roster index, group)] in lineup order."""
+    shift per starter in in-game points). xi = [(roster index, group)] in lineup order; slots = per starter the rating ids
+    of the slots he plays in and out of possession, where cfg['pos'] is written (outfield starters only)."""
     s = copy.deepcopy(base); t = s['teams'][side]; t['in_match'] = 'assistant'
     starters = {i for i, _ in xi}
     for i in range(t.get('roster_size', len(t['players']))):
@@ -93,6 +100,8 @@ def apply_config(base, side, xi, cfg, fields):
         for a in used:
             old = p['attributes'][a]; new = min(100, max(5, old + cfg['sign'][j] * STEP * 5)); p['attributes'][a] = new; total += (new - old) / 5
         shifts.append(total / len(used) if used else 0.0)
+        if slots and 'pos' in cfg and g != 'GK':
+            for r in set(slots[j]): p['attributes'][r] = cfg['pos'][j]
     return s, shifts
 
 
@@ -122,8 +131,9 @@ def build(a):
         b = A.validate_scenario(A.SAVED_MATCHES.open(path).default)
         if a.level: b = A.validate_scenario(apply_level(b, ids, a.level))
         if tactic: b = A.validate_scenario(study.apply_tactic(b, side, tactic, out))   # also picks the XI for it
-        xi = [(i, GROUP_OF[ns.position_group(ip)]) for i, ip, _ in ns.starters(b['teams'][side])]
-        matches.append({'name': name, 'path': str(Path(path).resolve()), 'side': side, 'competition': Path(path).parent.name, 'xi': xi})
+        st = ns.starters(b['teams'][side]); xi = [(i, GROUP_OF[ns.position_group(ip)]) for i, ip, _ in st]
+        matches.append({'name': name, 'path': str(Path(path).resolve()), 'side': side, 'competition': Path(path).parent.name, 'xi': xi,
+                        'slots': [(ns.rating_index(ip), ns.rating_index(op)) for _, ip, op in st]})
         bases.append(b)
     nfix = fixtures(matches)
     for m in matches: print(f"  {m['competition']}: {m['name']}")
@@ -131,12 +141,14 @@ def build(a):
     if nfix < 10: print(f'WARNING: {nfix} different fixtures; the study design asks for at least 10')
     fields = attribute_fields(); rng = random.Random(a.seed); M = len(matches); configs, jobs, problems = [], [], []
     for k, m in enumerate(matches):
-        s, _ = apply_config(bases[k], m['side'], m['xi'], {'cond': [100] * 11, 'sharp': [100] * 11, 'sign': [0] * 11}, fields)
+        ctl = {'cond': [100] * 11, 'sharp': [100] * 11, 'sign': [0] * 11, **({'pos': [20] * 11} if a.positions else {})}
+        s, _ = apply_config(bases[k], m['side'], m['xi'], ctl, fields, m['slots'])
         f = bins / f'control_{k}.bin'; f.write_bytes(A.encode_scenario(A.validate_scenario(s)))
         jobs.append(['P', f'C|{k}', m['path'], str(f), env, CONTROL_SEEDS])
     for c in range(a.configs):
-        k = c % M; m = matches[k]; d = draw(rng)
-        s, shift = apply_config(bases[k], m['side'], m['xi'], d, fields); v = A.validate_scenario(s)
+        k = c % M; m = matches[k]; d = draw(rng, positions=a.positions)
+        if a.positions: d['pos'] = [20 if g == 'GK' else v for (_, g), v in zip(m['xi'], d['pos'])]
+        s, shift = apply_config(bases[k], m['side'], m['xi'], d, fields, m['slots']); v = A.validate_scenario(s)
         if c < 50:   # the validator must keep every change
             for i, _ in m['xi']:
                 want, got = s['teams'][m['side']]['players'][i], v['teams'][m['side']]['players'][i]
@@ -149,8 +161,9 @@ def build(a):
     (out / 'design.json').write_text(json.dumps({'configs': configs}))
     (out / 'jobs_all.json').write_text(json.dumps(jobs)); (out / 'jobs.json').write_text(json.dumps(jobs))
     title = ("Study 31: one player's condition and sharpness" + (f', every player of both sides at {a.level}' if a.level else '')
-             + (f', {tactic[0]}' if tactic else '') + (f', familiarity held at {a.familiarity}' if a.familiarity is not None else ''))
-    meta = {'title': title, 'team': a.team, 'level': a.level, 'tactic': tactic and tactic[0], 'familiarity': a.familiarity, 'matches': matches, 'fixtures': nfix,
+             + (f', {tactic[0]}' if tactic else '') + (f', familiarity held at {a.familiarity}' if a.familiarity is not None else '')
+             + (', position ratings at random' if a.positions else ''))
+    meta = {'title': title, 'team': a.team, 'level': a.level, 'positions': a.positions, 'tactic': tactic and tactic[0], 'familiarity': a.familiarity, 'matches': matches, 'fixtures': nfix,
             'configs': a.configs, 'pilot': min(a.pilot, a.configs), 'control_seeds': CONTROL_SEEDS, 'seed': a.seed,
             'fields': [label for label, _ in fields], 'problems': problems}
     (out / 'meta.json').write_text(json.dumps(meta, indent=1))
@@ -189,8 +202,10 @@ def matrix(rows, meta, per_group):
     import numpy as np
     gs = OUTFIELD + ('GK',) if per_group else ('OUT', 'GK')
     key = lambda g: g if per_group or g == 'GK' else 'OUT'
+    pos = bool(meta.get('positions'))
     names = ([f'cond{L}|{G}' for L in CONDITION for G in gs] + [f'sharp{L}|{G}' for L in SHARPNESS for G in gs] + [f'attr|{G}' for G in GROUPS]
              + [f'attr×cond{L}|OUT' for L in CONDITION] + [f'attr×sharp{L}|OUT' for L in SHARPNESS])
+    if pos: names += [f'pos{L}|{G}' for L in POSITION for G in gs if G != 'GK'] + [f'attr×pos{L}|OUT' for L in POSITION]
     col = {n: i for i, n in enumerate(names)}; Z = np.zeros((len(rows), len(names)))
     for r, row in enumerate(rows):
         for j, g in enumerate(row['groups']):
@@ -201,6 +216,7 @@ def matrix(rows, meta, per_group):
             if g != 'GK':
                 if c != 100: Z[r, col[f'attr×cond{c}|OUT']] += x
                 if s != 100: Z[r, col[f'attr×sharp{s}|OUT']] += x
+                if pos and row['pos'][j] != 20: Z[r, col[f'pos{row["pos"][j]}|{key(g)}']] += 1; Z[r, col[f'attr×pos{row["pos"][j]}|OUT']] += x
     return Z, names
 
 
@@ -243,7 +259,7 @@ def minutes_by_level(rows):
 PROFILE = {15: 'condition', 16: 'sharpness', 17: 'secondary sharpness'}   # indices in a dumped player's profile
 
 
-def dump_mismatches(cfg, xi, dumped, natural, side, fields):
+def dump_mismatches(cfg, xi, dumped, natural, side, fields, slots=None):
     """Compare the host's input dump of a configuration with what it should hold: each starter's levels and shifted
     attributes, substitutes at 100% and otherwise unchanged, the opponent exactly as saved. [] = applied correctly."""
     msgs, slot = [], {i: j for j, (i, _) in enumerate(xi)}
@@ -253,6 +269,8 @@ def dump_mismatches(cfg, xi, dumped, natural, side, fields):
             j = slot[i]; g = xi[j][1]; who = f'slot {j}'; prof = {15: cfg['cond'][j] * 100, 16: cfg['sharp'][j] * 100, 17: cfg['sharp'][j] * 100}
             for label, a in fields:
                 if g == 'GK' or label not in GK_ONLY: want[a] = min(100, max(5, want[a] + cfg['sign'][j] * STEP * 5))
+            if slots and 'pos' in cfg and g != 'GK':
+                for r in set(slots[j]): want[r] = cfg['pos'][j]
         else: who = f'substitute {i}'; prof = {15: 10000, 16: 10000, 17: 10000}
         msgs += [f'{who}: {PROFILE[k]} {got["profile"][k]}, expected {v}' for k, v in prof.items() if got['profile'][k] != v]
         msgs += [f'{who}: attribute {a} {x}, expected {w}' for a, (x, w) in enumerate(zip(got['attributes'], want)) if x != w]
@@ -294,7 +312,7 @@ def pilot(a):
         # the reference is the match's control scenario: levelled (with --level) and at 100%, before the draw
         natural = host_dump(m['path'], out / 'bins' / f"control_{cfg['k']}.bin", d / f"control_{cfg['k']}.json")
         got = host_dump(m['path'], out / 'bins' / f"{cfg['c']}.bin", d / f"{cfg['c']}.json")
-        bad += [f"configuration {cfg['c']}: {x}" for x in dump_mismatches(cfg, m['xi'], got, natural, m['side'], fields)]
+        bad += [f"configuration {cfg['c']}: {x}" for x in dump_mismatches(cfg, m['xi'], got, natural, m['side'], fields, m.get('slots'))]
     print(f'Input check (3 configurations): {len(bad)} mismatches'); [print('  ', x) for x in bad[:20]]
     jobs = json.loads((out / 'jobs_all.json').read_text())   # 2. play the pilot and the unchanged controls
     (out / 'jobs.json').write_text(json.dumps([j for j in jobs if j[1].startswith('C|') or int(j[1].split('|')[1]) < meta['pilot']]))
@@ -342,6 +360,16 @@ def report(a):
         L += [f'## {title}', '', '| Level | Expected points | Per season | Points | xG difference |', '|---|---|---|---|---|']
         L += [f"| {v}% | {cell(f['xPts'], f'{kind}{v}|OUT')} | {get(f['xPts'], f'{kind}{v}|OUT')[0] * G:+.2f} | {cell(f['Pts'], f'{kind}{v}|OUT')} | "
               f"{cell(f['xGD'], f'{kind}{v}|OUT')} |" for v in levels] + ['']
+    if meta.get('positions'):
+        L += ['## Position familiarity curve', '', "One outfield starter's rating for the slot he plays (in and out of possession) "
+              'against natural (20); 1-20 as the game shows it.', '', '| Rating | Expected points | Per season | Points | xG difference | '
+              'Extra per attribute point |', '|---|---|---|---|---|---|']
+        L += [f"| {v} | {cell(f['xPts'], f'pos{v}|OUT')} | {get(f['xPts'], f'pos{v}|OUT')[0] * G:+.2f} | {cell(f['Pts'], f'pos{v}|OUT')} | "
+              f"{cell(f['xGD'], f'pos{v}|OUT')} | {cell(f['xPts'], f'attr×pos{v}|OUT')} |" for v in POSITION] + ['']
+        flagged = [(g, v, t) for v in POSITION for g, t in differs(fg, f'pos{v}').items() if abs(t) >= 3]
+        L += [f"- {g} at rating {v}: {cell(fg, f'pos{v}|{g}')} expected points, differs from the pooled curve with t {t:+.1f}"
+              for g, v, t in flagged] or ['No position group differs from the pooled position curve at |t| ≥ 3.']
+        L += ['']
     L += ['## Goalkeeper', '', 'Shot-stopping changes goals more than expected goals (Studies 17b and 21), so goals against matter here.', '',
           '| Level | Goals against | xG against | Expected points |', '|---|---|---|---|']
     for kind, levels, word in (('cond', CONDITION, 'condition'), ('sharp', SHARPNESS, 'sharpness')):
@@ -349,7 +377,7 @@ def report(a):
     L += ['', '## Attribute value', '', 'Every attribute one in-game point higher, for one starter of that position.', '',
           '| Position | Expected points | Per season | xG difference |', '|---|---|---|---|']
     L += [f"| {g} | {cell(f['xPts'], f'attr|{g}')} | {get(f['xPts'], f'attr|{g}')[0] * G:+.2f} | {cell(f['xGD'], f'attr|{g}')} |" for g in GROUPS]
-    idx = [i for i, n in enumerate(f['xPts']['names']) if n.startswith('attr×')]
+    idx = [i for i, n in enumerate(f['xPts']['names']) if n.startswith(('attr×cond', 'attr×sharp'))]
     b = np.array(f['xPts']['b'])[idx]; C = np.array(f['xPts']['cov'])[np.ix_(idx, idx)]; w = float(b @ np.linalg.solve(C, b))
     L += ['', '## Does the cost grow with quality?', '', 'Extra cost per in-game point of attribute for an outfield starter at that level, in '
           'expected points. Negative: a better player loses more when tired or unsharp (what a factor multiplying the rating assumes); '
@@ -387,6 +415,7 @@ def main():
     b.add_argument('--tactic', help='your side plays this instead of the saved tactic: preset:STYLE or FILE.fmf (XI picked by position)')
     b.add_argument('--familiarity', type=int, choices=range(0, 101), metavar='0-100', help='tactical familiarity held at this level for both sides')
     b.add_argument('--exclude', action='append', default=[], help='leave out matches whose path contains this text (repeatable)')
+    b.add_argument('--positions', action='store_true', help="also draw each outfield starter's rating for the slot he plays (20 or one of POSITION)")
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)
     r = sub.add_parser('run'); r.add_argument('out'); r.add_argument('--workers', type=int, default=6)
