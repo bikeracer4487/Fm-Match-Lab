@@ -1,6 +1,6 @@
 # Position familiarity (rating for the slot played): a small cost; the app's steps are far too harsh below 15
 
-**Status:** final for one player's rating in his own slot (one run). The ratings of neighbouring positions are not covered.
+**Status:** superseded by [2026-12-01-position-familiarity-all-ratings.md](2026-12-01-position-familiarity-all-ratings.md) (Study 35: all fourteen ratings; it confirms this file's slot-only figures).
 **Study:** docs/studies/33-position-familiarity.md · **Runs:** runs/study32-positions (not committed) · **Game:** FM27 27.1.1 · **Finished:** 1 December 2026
 **Evidence label for the app:** FM27 measured (FM27 Match Lab, Study 33; Study 17b agrees)
 
