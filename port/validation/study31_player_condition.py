@@ -16,7 +16,7 @@ and per position), the value of a point of every attribute, and whether the cost
 Matches come from the backup of every match FM27 saved (src/match_backup.py). Results stay in the study folder; keep it
 under the git-ignored runs/. Design: OUT/design.json (levels, attribute signs and realised shifts per starter).
 """
-import argparse, copy, json, random, re, sys
+import argparse, copy, json, math, random, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,6 +120,87 @@ def build(a):
     for p in problems[:10]: print('  PROBLEM', p)
 
 
+# ---- analysis ----
+MEASURES = ('xPts', 'Pts', 'xGD', 'GD', 'GA', 'xGA', 'GF', 'xGF')
+
+
+def starter_minutes(r, side, xi):
+    """Minutes each starter played: the minute he was substituted, else the whole match (red cards are not counted)."""
+    off = {o: minute for s, minute, o, _, _ in r.get('subs', []) if s == side}
+    return [off.get(i, r['end']) for i, _ in xi]
+
+
+def load_rows(out):
+    """One row per played configuration (controls excluded): its design, position groups, measures and minutes."""
+    import league
+    out = Path(out); meta = json.loads((out / 'meta.json').read_text())
+    design = {d['c']: d for d in json.loads((out / 'design.json').read_text())['configs']}; rows = []
+    for r in rows_of(out):
+        if not r['cond'].startswith('P|'): continue
+        c, k = map(int, r['cond'].split('|')[1:]); m = meta['matches'][k]; me = m['side']; o = 1 - me
+        gf, ga = r['score'][me], r['score'][o]
+        ms = {'xPts': league.xpts(r['xg'][me], r['xg'][o]), 'Pts': 3 if gf > ga else 1 if gf == ga else 0, 'xGD': r['xg'][me] - r['xg'][o],
+              'GD': gf - ga, 'GA': ga, 'xGA': r['xg'][o], 'GF': gf, 'xGF': r['xg'][me]}
+        rows.append({**design[c], 'groups': [g for _, g in m['xi']], 'm': ms, 'minutes': starter_minutes(r, me, m['xi'])})
+    return rows
+
+
+def matrix(rows, meta, per_group):
+    """Regressors: per level and group the number of starters at that level; per group the summed attribute shift;
+    per level the outfield shift at that level (does the cost grow with quality). Returns (Z, column names)."""
+    import numpy as np
+    gs = OUTFIELD + ('GK',) if per_group else ('OUT', 'GK')
+    key = lambda g: g if per_group or g == 'GK' else 'OUT'
+    names = ([f'cond{L}|{G}' for L in CONDITION for G in gs] + [f'sharp{L}|{G}' for L in SHARPNESS for G in gs] + [f'attr|{G}' for G in GROUPS]
+             + [f'attr×cond{L}|OUT' for L in CONDITION] + [f'attr×sharp{L}|OUT' for L in SHARPNESS])
+    col = {n: i for i, n in enumerate(names)}; Z = np.zeros((len(rows), len(names)))
+    for r, row in enumerate(rows):
+        for j, g in enumerate(row['groups']):
+            c, s, x = row['cond'][j], row['sharp'][j], row['shift'][j]
+            if c != 100: Z[r, col[f'cond{c}|{key(g)}']] += 1
+            if s != 100: Z[r, col[f'sharp{s}|{key(g)}']] += 1
+            Z[r, col[f'attr|{g}']] += x
+            if g != 'GK':
+                if c != 100: Z[r, col[f'attr×cond{c}|OUT']] += x
+                if s != 100: Z[r, col[f'attr×sharp{s}|OUT']] += x
+    return Z, names
+
+
+def fit(rows, meta, measure, per_group):
+    """OLS of one measure on matrix() and a constant per saved match: names, b, se, cov, n and the residual sd."""
+    import numpy as np
+    Z, names = matrix(rows, meta, per_group); y = np.array([r['m'][measure] for r in rows], float)
+    ks = sorted({r['k'] for r in rows}); D = np.zeros((len(rows), len(ks))); D[np.arange(len(rows)), [ks.index(r['k']) for r in rows]] = 1
+    M = np.hstack([Z, D])
+    if len(rows) <= M.shape[1] or np.linalg.matrix_rank(M) < M.shape[1]:
+        raise ValueError(f'{len(rows)} configurations are too few for the regression ({M.shape[1]} terms)')
+    XtX = M.T @ M; b = np.linalg.solve(XtX, M.T @ y); e = y - M @ b; s2 = e @ e / (len(y) - M.shape[1])
+    cov = np.linalg.inv(XtX) * s2; k = Z.shape[1]
+    return {'names': names, 'b': b[:k].tolist(), 'se': np.sqrt(np.diag(cov))[:k].tolist(), 'cov': cov[:k, :k].tolist(), 'n': len(rows), 'sd': float(np.sqrt(s2))}
+
+
+def differs(f, name_level):
+    """Per outfield group, t of (its coefficient at one level, e.g. 'cond80') minus the inverse-variance-weighted mean
+    of the five outfield groups' coefficients at that level (f from a per-group fit)."""
+    import numpy as np
+    idx = [f['names'].index(f'{name_level}|{g}') for g in OUTFIELD]; b = np.array(f['b'])[idx]; C = np.array(f['cov'])[np.ix_(idx, idx)]
+    w = 1 / np.diag(C); w = w / w.sum(); out = {}
+    for n, g in enumerate(OUTFIELD):
+        c = -w.copy(); c[n] += 1; out[g] = float(c @ b / np.sqrt(c @ C @ c))
+    return out
+
+
+def minutes_by_level(rows):
+    """Mean minutes of outfield starters at each condition level (sharpness 100) and each sharpness level (condition 100)."""
+    res = {'cond': {}, 'sharp': {}}
+    for r in rows:
+        for j, g in enumerate(r['groups']):
+            if g == 'GK': continue
+            for kind, other in (('cond', 'sharp'), ('sharp', 'cond')):
+                if r[other][j] == 100: res[kind].setdefault(r[kind][j], []).append(r['minutes'][j])
+    return {kind: {L: (sum(v) / len(v), len(v)) for L, v in sorted(d.items(), reverse=True)} for kind, d in res.items()}
+
+
 # ---- pilot ----
 PROFILE = {15: 'condition', 16: 'sharpness', 17: 'secondary sharpness'}   # indices in a dumped player's profile
 
@@ -184,6 +265,13 @@ def pilot(a):
     print(f"Results for {done:.1%} of the {meta['pilot']} pilot configurations (need 98%)")
     print(f'Changed replays that differ from the unchanged one on the same seed: {share:.1%} (need 95%)')
     ok = not bad and done >= 0.98 and share >= 0.95 and not meta['problems']
+    try:   # 3. the noise, and the error the full run will reach for one level of a two-player group
+        prow = [r for r in load_rows(out) if r['c'] < meta['pilot']]
+        f = fit(prow, meta, 'xPts', False); fg = fit(prow, meta, 'xPts', True); se = fg['se'][fg['names'].index('cond80|FB')]
+        print(f"Noise: residual sd of expected points {f['sd']:.3f} per replay ({f['n']} replays). Condition 80 for one full "
+              f"back: standard error {se:.3f} now, about {se * math.sqrt(f['n'] / meta['configs']):.3f} at {meta['configs']} configurations (target 0.02)")
+    except ImportError: print('Noise estimate skipped: numpy is not installed')
+    except ValueError as e: print(f'Noise estimate skipped: {e}')
     print('PILOT', 'PASS' if ok else 'FAIL'); sys.exit(0 if ok else 1)
 
 

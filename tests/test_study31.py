@@ -109,6 +109,66 @@ class PilotChecks(unittest.TestCase):
         self.assertEqual(S.differ_share(rows), 0.75)
 
 
+try:
+    import numpy
+    HAVE_NUMPY = True
+except ImportError: HAVE_NUMPY = False
+MEASURES = ('xPts', 'Pts', 'xGD', 'GD', 'GA', 'xGA', 'GF', 'xGF')
+
+
+def synthetic_rows(n, seed=5, matches=5):
+    """Rows as load_rows returns them, with known effects: -0.07 per outfield starter at condition 80, -0.10 per one
+    at sharpness 50, +0.02 per in-game point of outfield attribute shift, a constant per match, noise sd 1."""
+    rng = random.Random(seed); const = [rng.gauss(0, 0.5) for _ in range(matches)]; rows = []
+    for c in range(n):
+        d = S.draw(rng); shift = [3.0 * s for s in d['sign']]; out = range(1, 11)
+        y = (-0.07 * sum(d['cond'][j] == 80 for j in out) - 0.10 * sum(d['sharp'][j] == 50 for j in out)
+             + 0.02 * sum(shift[j] for j in out) + const[c % matches] + rng.gauss(0, 1))
+        rows.append({'c': c, 'k': c % matches, **d, 'shift': shift, 'groups': GROUPS, 'm': {k: y for k in MEASURES}, 'minutes': [90.0] * 11})
+    return rows, {'matches': [{'xi': XI, 'side': 0} for _ in range(matches)]}
+
+
+@unittest.skipUnless(HAVE_NUMPY, 'numpy not installed')
+class Analysis(unittest.TestCase):
+    def test_fit_recovers_known_effects(self):
+        rows, meta = synthetic_rows(6000); f = S.fit(rows, meta, 'xPts', False)
+        coef = lambda name: (f['b'][f['names'].index(name)], f['se'][f['names'].index(name)])
+        for name, true in (('cond80|OUT', -0.07), ('sharp50|OUT', -0.10), ('cond90|OUT', 0.0), ('attr|CB', 0.02)):
+            b, se = coef(name); self.assertLess(abs(b - true), 4 * se, name)
+
+    def test_fit_skips_missing_configs(self):
+        rows, meta = synthetic_rows(3000); rows = [r for r in rows if r['c'] % 3]
+        self.assertEqual(S.fit(rows, meta, 'xPts', False)['n'], len(rows))
+
+    def test_matrix_columns(self):
+        rows, meta = synthetic_rows(50)
+        Z, names = S.matrix(rows, meta, False); self.assertEqual(Z.shape, (50, 36))
+        self.assertEqual(len(S.matrix(rows, meta, True)[1]), 76)
+        r = rows[7]; self.assertEqual(Z[7, names.index('cond70|OUT')], sum(r['cond'][j] == 70 for j in range(1, 11)))
+
+    def test_too_few_rows_is_a_clear_error(self):
+        rows, meta = synthetic_rows(20)
+        with self.assertRaises(ValueError): S.fit(rows, meta, 'xPts', False)
+
+    def test_differs_flags_a_deviating_group(self):
+        rows, meta = synthetic_rows(8000)
+        self.assertGreater(S.differs(S.fit(rows, meta, 'xPts', True), 'cond80')['ST'], -3)   # control: no deviation planted
+        for r in rows: r['m']['xPts'] -= 0.4 * sum(r['cond'][j] == 80 for j in (9, 10))   # strikers at 80 cost 0.4 more
+        t = S.differs(S.fit(rows, meta, 'xPts', True), 'cond80')
+        self.assertLess(t['ST'], -3); self.assertEqual(min(t, key=t.get), 'ST')
+
+    def test_minutes_by_level(self):
+        rows, _ = synthetic_rows(300)
+        for r in rows: r['minutes'] = [60.0 if c == 60 else 90.0 for c in r['cond']]
+        m = S.minutes_by_level(rows)
+        self.assertEqual(m['cond'][60][0], 60.0); self.assertEqual(m['cond'][100][0], 90.0); self.assertEqual(m['sharp'][35][0], 90.0)
+        self.assertEqual(list(m['cond']), [100, 90, 85, 80, 70, 60])
+
+    def test_minutes_from_subs(self):
+        r = {'cond': 'P|0|0', 'seed': 1, 'score': [0, 0], 'xg': [0.5, 0.5], 'end': 94.0, 'subs': [[0, 63.0, 4, 12, 4], [1, 70.0, 3, 14, 3]]}
+        self.assertEqual(S.starter_minutes(r, 0, XI), [94.0] * 4 + [63.0] + [94.0] * 6)
+
+
 class Build(unittest.TestCase):
     def test_build_refuses_existing_results(self):
         out = Path(tempfile.mkdtemp()); (out / 'results.jsonl').write_text('{}\n')
