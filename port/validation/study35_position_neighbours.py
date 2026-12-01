@@ -47,7 +47,7 @@ SWAPS = ('FB-W', 'CB-M', 'MC-AM', 'W-ST')
 OUTFIELD = ('FB', 'CB', 'DM', 'AM', 'ST')
 GROUPS = ('GK',) + OUTFIELD
 MEASURES = ('xPts', 'Pts', 'xGD', 'xGF', 'xGA', 'Poss', 'PassPct')
-APP_RATE = 0.105                            # the app's factor = 1 - 0.104 E (design section 7, its own rating profile)
+APP_RATE = 0.105                            # the app's factor = 1 - 0.105 E (design section 7, its own rating profile)
 
 
 # ---- the table and relations ----
