@@ -1,6 +1,6 @@
 # Jadedness in a match: no cost up to 400, then a modest one; the app's steps are far too harsh
 
-**Status:** final for the in-match cost (one run). Recovery and injury effects are not measured.
+**Status:** provisional: the mechanism below was found on 1 December 2026, and Study 34 (one player at a time, running) is to confirm it. Recovery and injury effects are not measured.
 **Study:** docs/studies/32-jadedness.md · **Runs:** runs/jadedness (not committed) · **Game:** FM27 27.1.1 · **Finished:** 1 December 2026
 **Evidence label for the app:** FM27 measured (FM27 Match Lab, Study 32)
 
@@ -28,6 +28,34 @@ The steps give a player at or below `upTo` that factor, so each suggested factor
 For scale: the app's ×0.70 equals about 2.9 attribute points at R̄ 50 and ×0.40 about 5.7; the engine charges 0.2-0.9
 and 1.3-1.8. A starter at 700 costs about what 90% condition costs; at 1,000 about 85% condition.
 
+## Mechanism: jadedness lowers match sharpness at kick-off
+
+Found on 1 December 2026, while Study 34 was being built. The engine lowers a jaded player's match sharpness when the
+match starts. It leaves condition and the second sharpness field alone. This was read from the player's record after
+the engine's preparation, for 33 starters at jadedness 200 to 1,000.
+
+| Jadedness | Sharpness lost at kick-off (percentage points, each player within about 1.5) |
+|---|---|
+| 200, 300 | 0 |
+| 390-410 | 0.5 |
+| 500 | 5-7 |
+| 600 | 11 |
+| 700 | 15-16 |
+| 850 | 22-23 |
+| 1,000 | 30-31 |
+
+- **About 1 point of sharpness for every 20 jadedness above about 390,** whatever the saved sharpness (94-100% here).
+- **In attribute points, through Study 31's sharpness costs,** a starter at 100% sharpness loses 0.1 at 500, 0.25 at
+  600, 0.5 at 700, 0.9 at 850 and 1.25 at 1,000. That is about two thirds of the whole-squad figures above. The rest may
+  be the whole-squad design: jaded substitutes, and the assistant making fewer substitutions.
+- **For the app** there are two ways to use this.
+  - Keep a jadedness cost on its own: the table above, or Study 34's per-player figures when they come.
+  - Model jadedness as lost sharpness: effective sharpness = sharpness − max(0, jadedness − 390) ÷ 20 points, then
+    the sharpness cost. This follows the engine, and it charges a jaded, unsharp player on the steeper part of the
+    sharpness curve.
+  - Don't do both: the second already contains the first. The sharpness the app imports (FMRTE) is the stored value,
+    before this kick-off drop.
+
 ## How to convert
 
 Per player = the whole squad's cost ÷ 11 (every player of the squad was set to the level); E = per-player xPts ÷ 0.034
@@ -54,4 +82,4 @@ factor formula above, with the app's own ΔR and R̄.
 - Rest advice (`restLimitRules`, `holidayMargin`): this only says the in-match cost is small until about 600; the
   case for resting at 400-600 rests on recovery and injury, not on match performance.
 
-**History:** 1 December 2026: first version.
+**History:** 1 December 2026: first version. Same day: the kick-off sharpness mechanism added; provisional until Study 34.

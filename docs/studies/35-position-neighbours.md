@@ -1,6 +1,6 @@
 # Study 35: what a player out of position costs, counting the positions around his slot
 
-**Status:** Part A (with Part C) done, 1 December 2026, 14,972 random replays, FM27 27.1.1. Part D (four swaps) is running.
+**Status:** Part A (with Part C) done, 1 December 2026, 14,972 random replays, FM27 27.1.1. Part D (four swaps) is running again, after a first run that did not move the players (see Part D).
 Part B was not run: it was only to run if one of Part A's terms reached |t| ≥ 3, and none did.
 The lineup app wrote the design (its `docs/superpowers/specs/2026-12-01-fm27-position-familiarity-neighbours-lab-study-design.md`).
 
@@ -117,8 +117,20 @@ Two starters exchange slots, each keeping his saved ratings, against the unchang
 - a central midfielder and an attacking midfielder;
 - a winger and the striker.
 
-There are 2,000 paired replays a swap. The rule from Part A, applied to both players' saved ratings, predicts each
-swap's cost; the report compares the two.
+There are about 2,400 paired replays a swap (19 saved matches × 125 seeds). The rule from Part A, applied to both
+players' saved ratings, predicts each swap's cost, and the report compares the two.
+
+**The first run measured nothing,** and was discarded.
+- **What it did.** It exchanged the two players' places in the lineup. The host reorders the squad, and each player
+  takes on the new slot's role and position, but the engine keeps him where he was on the pitch.
+- **The evidence.** A substitute coming on took the old slot (the substitution log). A striker put in goal this way
+  conceded no more than the goalkeeper (1.43 goals a game against 1.50, over 40 seeds).
+- **The fix.** A swap now exchanges the two players' position ratings and feet. With every attribute levelled, those
+  are all that tells two players apart.
+- **The check.** Done this way, the striker's ratings in goal concede +0.48 goals a game (SE 0.17) at the same xG
+  against, a save-rate effect, as Study 21 found for a goalkeeper rated 10.
+- **For the app** (the lab's own app and `study.py`): changing the lineup with the `lineup` field reorders who starts
+  but may not move a starter to another slot. This is not checked beyond these swaps.
 
 ## Caveats
 

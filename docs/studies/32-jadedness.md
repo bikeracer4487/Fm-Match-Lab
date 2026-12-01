@@ -64,6 +64,14 @@ this squad (Study 31 Part A). 1,500 is above the game's range and only shows the
   cannot see either.
 - **One squad, 12 matches.** The user's lower-league squad; the threshold and slope may differ elsewhere.
 
+## Mechanism (found later)
+
+On 1 December 2026, while Study 34 was being built, the engine was found to lower a jaded player's match sharpness at
+kick-off. The loss is about 1 percentage point for every 20 jadedness above about 390: 5 points at 500, 15 at 700
+and 30 at 1,000. Condition and the second sharpness field are untouched. Through Study 31's sharpness costs, that
+accounts for about two thirds of this study's per-player figures. The details are in
+`docs/app-findings/2026-12-01-jadedness.md`.
+
 ## Reproduce
 
 ```sh
