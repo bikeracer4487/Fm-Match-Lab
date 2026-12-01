@@ -78,6 +78,37 @@ class ApplyConfig(unittest.TestCase):
         self.assertEqual(sub['attributes'][ID1], 50); self.assertEqual(sub['native_profile']['condition'], 10000)
 
 
+def dump(b):
+    """A host input dump (the fields the pilot reads) of a synthetic scenario: profile 15-17 = condition, sharpness x2."""
+    return {'teams': [{'players': [{'attributes': list(p['attributes']), 'profile': [0] * 15 + [p['native_profile']['condition'],
+             p['native_profile']['sharpness'], p['native_profile']['sharpness_secondary']] + [0] * 5} for p in t['players']]} for t in b['teams']]}
+
+
+class PilotChecks(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config(); self.cfg['cond'][3] = 70; self.cfg['sharp'][3] = 50; self.cfg['sign'][3] = 1
+        self.fields = [('A', ID1)]; self.natural = dump(base())
+        self.applied = dump(S.apply_config(base(), 0, XI, self.cfg, self.fields)[0])
+
+    def test_dump_mismatches_clean(self):
+        self.assertEqual(S.dump_mismatches(self.cfg, XI, self.applied, self.natural, 0, self.fields), [])
+
+    def test_dump_mismatches_finds_neighbour_change(self):
+        self.applied['teams'][0]['players'][4]['profile'][15] = 8000
+        msgs = S.dump_mismatches(self.cfg, XI, self.applied, self.natural, 0, self.fields)
+        self.assertEqual(len(msgs), 1); self.assertIn('slot 4', msgs[0])
+
+    def test_dump_mismatches_opponent(self):
+        self.applied['teams'][1]['players'][0]['attributes'][ID1] = 55
+        self.assertEqual(len(S.dump_mismatches(self.cfg, XI, self.applied, self.natural, 0, self.fields)), 1)
+
+    def test_differ_share(self):
+        row = lambda cond, seed, xg: {'cond': cond, 'seed': seed, 'score': [1, 0], 'xg': xg}
+        rows = [row('C|0', 1, [1.0, 0.5]), row('C|1', 1, [0.8, 0.9])] + [row('P|0|0', 1, [1.0, 0.5]), row('P|2|0', 1, [1.1, 0.5]),
+                row('P|1|1', 1, [0.7, 0.9]), row('P|3|1', 1, [0.8, 1.0]), row('P|9|1', 25, [0.8, 0.9])]
+        self.assertEqual(S.differ_share(rows), 0.75)
+
+
 class Build(unittest.TestCase):
     def test_build_refuses_existing_results(self):
         out = Path(tempfile.mkdtemp()); (out / 'results.jsonl').write_text('{}\n')

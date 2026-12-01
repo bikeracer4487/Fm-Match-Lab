@@ -120,13 +120,81 @@ def build(a):
     for p in problems[:10]: print('  PROBLEM', p)
 
 
+# ---- pilot ----
+PROFILE = {15: 'condition', 16: 'sharpness', 17: 'secondary sharpness'}   # indices in a dumped player's profile
+
+
+def dump_mismatches(cfg, xi, dumped, natural, side, fields):
+    """Compare the host's input dump of a configuration with what it should hold: each starter's levels and shifted
+    attributes, substitutes at 100% and otherwise unchanged, the opponent exactly as saved. [] = applied correctly."""
+    msgs, slot = [], {i: j for j, (i, _) in enumerate(xi)}
+    for i, (got, nat) in enumerate(zip(dumped['teams'][side]['players'], natural['teams'][side]['players'])):
+        want = list(nat['attributes'])
+        if i in slot:
+            j = slot[i]; g = xi[j][1]; who = f'slot {j}'; prof = {15: cfg['cond'][j] * 100, 16: cfg['sharp'][j] * 100, 17: cfg['sharp'][j] * 100}
+            for label, a in fields:
+                if g == 'GK' or label not in GK_ONLY: want[a] = min(100, max(5, want[a] + cfg['sign'][j] * STEP * 5))
+        else: who = f'substitute {i}'; prof = {15: 10000, 16: 10000, 17: 10000}
+        msgs += [f'{who}: {PROFILE[k]} {got["profile"][k]}, expected {v}' for k, v in prof.items() if got['profile'][k] != v]
+        msgs += [f'{who}: attribute {a} {x}, expected {w}' for a, (x, w) in enumerate(zip(got['attributes'], want)) if x != w]
+    for i, (got, nat) in enumerate(zip(dumped['teams'][1 - side]['players'], natural['teams'][1 - side]['players'])):
+        if got['attributes'] != nat['attributes'] or got['profile'] != nat['profile']: msgs.append(f'opponent player {i}: changed')
+    return msgs
+
+
+def differ_share(rows):
+    """Of the configurations played on a control seed, the share whose score or xG differs from the unchanged replay."""
+    control = {(r['cond'].split('|')[1], r['seed']): (r['score'], r['xg']) for r in rows if r['cond'].startswith('C|')}
+    pairs = [(r['score'], r['xg']) != control[(r['cond'].split('|')[2], r['seed'])] for r in rows
+             if r['cond'].startswith('P|') and (r['cond'].split('|')[2], r['seed']) in control]
+    return sum(pairs) / len(pairs) if pairs else float('nan')
+
+
+def host_dump(path, scenario, target):
+    """The host's match-input dump of a saved match, with a scenario applied (None = as saved). Nothing is played."""
+    import os, subprocess, desktop_platform
+    env = dict(os.environ, FM27_ENGINE_ROOT=str(ROOT / 'private/engine'), FM27_GAME_ROOT=os.environ.get('FM27_GAME_ROOT') or str(desktop_platform.find_game_root()))
+    cmd = [str(ROOT / 'private/engine/fm27_native/fm27_mac_host'), '--fixture', str(path), '--dump-input', str(target), '--inspect-fixture',
+           '--output', str(target.with_suffix('.jsonl'))] + (['--scenario-file', str(scenario)] if scenario else [])
+    subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+    if not target.is_file(): raise SystemExit(f'The host did not dump {path} (see {target.with_suffix(".jsonl")})')
+    return json.loads(target.read_text())
+
+
+def rows_of(out):
+    return [json.loads(l) for l in open(out / 'results.jsonl')] if (out / 'results.jsonl').exists() else []
+
+
+def pilot(a):
+    import overnight, study
+    out = Path(a.out).resolve(); meta = json.loads((out / 'meta.json').read_text()); design = json.loads((out / 'design.json').read_text())['configs']
+    fields = [(label, aid) for aid, label in sorted(study.attribute_ids().values()) if label in set(meta['fields'])]
+    d = out / 'pilot_dumps'; d.mkdir(exist_ok=True); bad = []
+    for cfg in design[:3]:   # 1. the engine's input holds exactly the configuration
+        m = meta['matches'][cfg['k']]
+        natural = host_dump(m['path'], None, d / f"natural_{cfg['k']}.json"); got = host_dump(m['path'], out / 'bins' / f"{cfg['c']}.bin", d / f"{cfg['c']}.json")
+        bad += [f"configuration {cfg['c']}: {x}" for x in dump_mismatches(cfg, m['xi'], got, natural, m['side'], fields)]
+    print(f'Input check (3 configurations): {len(bad)} mismatches'); [print('  ', x) for x in bad[:20]]
+    jobs = json.loads((out / 'jobs_all.json').read_text())   # 2. play the pilot and the unchanged controls
+    (out / 'jobs.json').write_text(json.dumps([j for j in jobs if j[1].startswith('C|') or int(j[1].split('|')[1]) < meta['pilot']]))
+    try: overnight.run(out, a.workers)
+    finally: (out / 'jobs.json').write_text(json.dumps(jobs))
+    rows = rows_of(out); played = {int(r['cond'].split('|')[1]) for r in rows if r['cond'].startswith('P|')}
+    done = len(played & set(range(meta['pilot']))) / meta['pilot']; share = differ_share(rows)
+    print(f"Results for {done:.1%} of the {meta['pilot']} pilot configurations (need 98%)")
+    print(f'Changed replays that differ from the unchanged one on the same seed: {share:.1%} (need 95%)')
+    ok = not bad and done >= 0.98 and share >= 0.95 and not meta['problems']
+    print('PILOT', 'PASS' if ok else 'FAIL'); sys.exit(0 if ok else 1)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build'); b.add_argument('out'); b.add_argument('--team', required=True)
     b.add_argument('--exclude', action='append', default=[], help='leave out matches whose path contains this text (repeatable)')
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
-    a = p.parse_args(); {'build': build}[a.cmd](a)
+    pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)
+    a = p.parse_args(); {'build': build, 'pilot': pilot}[a.cmd](a)
 
 
 if __name__ == '__main__':
