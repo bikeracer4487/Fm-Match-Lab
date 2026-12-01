@@ -391,6 +391,14 @@ static bool verify_scenario(unsigned char* match) {
             for (auto s : scenario_edits) if (s.kind == 6 && s.side == edit.side && s.a == edit.a && s.value) expected |= 1ULL << s.value;
             if (!entry || entry[1] != expected) return false;
         }
+        if (edit.kind == 15 && (edit.b == 16 || edit.b == 18)) {   // a jaded player's sharpness is lowered at kick-off (Study 34)
+            auto p = original_roster[edit.side][edit.a];
+            unsigned read = *(uint16_t*)(p + P_(0xc88)), jade = *(uint16_t*)(p + P_(0xc7c));
+            if (edit.b == 18 && edit.value)   // what preparation left, logged once per written jadedness
+                LOG("{\"event\":\"sharpness_at_kickoff\",\"side\":%u,\"player\":%u,\"jadedness\":%u,\"sharpness\":%u,\"secondary\":%u,\"condition\":%u}",
+                    edit.side, edit.a, jade, read, *(uint16_t*)(p + P_(0xc72)), *(uint16_t*)(p + P_(0xc82)));
+            if (edit.b == 16 && jade) continue;   // the engine resets it for a jaded player: the log above carries the value
+        }
         if (edit.kind == 15 && !profile_value(original_roster[edit.side][edit.a], edit.b, edit.value, false, team)) {
             LOG("{\"event\":\"profile_readback_mismatch\",\"side\":%u,\"player\":%u,\"field\":%u}", edit.side, edit.a, edit.b); return false;
         }
