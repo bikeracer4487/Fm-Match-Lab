@@ -35,6 +35,7 @@ finishes. Pages for studies still running say so.
 | 28 | What are Stamina and Natural Fitness worth within a match? | **done**: Stamina −5 costs −0.33 points a game (t −3.4, mostly conceding), +5 gains little; Natural Fitness changes nothing (600 identical replays) | [28-stamina-natural-fitness.md](28-stamina-natural-fitness.md) |
 | 29 | Max the two leading familiarity areas or spread training? Three splits head to head | **done**: spreading wins: the two leading areas at 85-87 and four others at 42 beat 100 and 28 by +6.8 expected points a season (t 7.7); an even split at 42 is worst | [29-training-split.md](29-training-split.md) |
 | 30 | What did the 27.1 update change in the match engine? | **done**: matches a little scrappier: pass completion −0.8 points, +1.6 lower-quality shots, cards +0.4, xG and results unchanged; 27.0.1 behaviour is still in the game and replays exactly | [30-game-update-27-1.md](30-game-update-27-1.md) |
+| 31 | What does one starter below 100% condition or sharpness cost, and does it depend on ability, the player's quality or the tactic? 30,000 random replays | **done**: one outfield starter at 80% condition costs −0.071 expected points a game, at 60% −0.138 (6.3 a season); sharpness costs less (50%: −0.066); the same at ability 8, 12 and 16; a player better than the others on the pitch loses more (close to a multiplying factor); condition the same under three tactics, sharpness slightly different; no position has its own curve | [31-player-condition-sharpness.md](31-player-condition-sharpness.md) |
 
 ## Common design
 
