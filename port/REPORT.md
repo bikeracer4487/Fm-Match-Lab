@@ -513,6 +513,9 @@ The study's findings:
     detectable effect.
   - Fatigue is not usable. Values of 16000 and 32000 fail the read-back check: preparation rewrites the field
     (exit 109). Values of 48000 and 65535 read back but leave every match identical to the base.
+    Correction (Study 32, 1 December 2026): the field (profile field 18, `fatigue_raw`) is jadedness, a signed 16-bit
+    number from −500 (rested, stored as 65036) to 1000. 16000, 32000 and 48000 are outside it; 65535 is −1, which costs nothing. Within the range the
+    engine reads it: no cost up to 400, then a growing one (whole squad at 1000: −0.66 expected points a game).
 - **Attributes, whole team.**
   - Physical attributes dominate. Jumping Reach has a 3→18 range of +1.03 xGD, Acceleration +0.75, Pace +0.49 and
     Balance +0.37. A low value hurts more than a high value helps.
