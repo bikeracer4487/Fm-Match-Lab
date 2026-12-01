@@ -8,13 +8,16 @@ regression with a constant per saved match gives the cost of one player at each 
 and per position), the value of a point of every attribute, and whether the cost grows with the player's quality.
 
   .venv/bin/python port/validation/study31_player_condition.py build runs/study31 --team "Your Club" [--exclude Friendly]
-        [--configs 15000] [--pilot 2000] [--seed 31] [--level 12] [--team "Another Club" ...]
+        [--configs 15000] [--pilot 2000] [--seed 31] [--level 12] [--tactic preset:Gegenpress] [--familiarity 80]
+        [--team "Another Club" ...]
   .venv/bin/python port/validation/study31_player_condition.py pilot runs/study31 [--workers 6]   # checks, then noise
   .venv/bin/python port/validation/study31_player_condition.py run runs/study31 [--workers 6]     # resumable
   .venv/bin/python port/validation/study31_player_condition.py report runs/study31 [--season-games 46]
 
 --level N first sets every attribute (except the feet) of every player of both sides to N, as in Study 2's levelled
 squads: run it at several levels (same --seed, so the same draws) to see whether the costs depend on ability.
+--tactic puts a preset or .fmf tactic on your side (the XI is picked by position for it, as in the lab's tactic studies);
+--familiarity holds tactical familiarity for both sides, so tactics are compared at equal familiarity.
 
 Matches come from the backup of every match FM27 saved (src/match_backup.py). Results stay in the study folder; keep it
 under the git-ignored runs/. Design: OUT/design.json (levels, attribute signs and realised shifts per starter).
@@ -67,6 +70,14 @@ def apply_level(base, ids, n):
     return s
 
 
+def familiarity_env(level):
+    """Host settings that hold tactical familiarity at level (0-100) in all eight areas for both sides, with team and role
+    complexity at 50, as the lab's tactic studies do (league.py); None = the saved familiarity, no settings."""
+    if level is None: return {}
+    areas = [o + k for o in range(1, 25, 3) for k in (0, 1, 2)]
+    return {'FM27_MAC_EXEC_FIELDS': ','.join([f'{x}:{o}={level}' for x in (0, 1) for o in areas] + [f'{x}:{o}=50' for x in (0, 1) for o in (0x19, 0x1a)])}
+
+
 def apply_config(base, side, xi, cfg, fields):
     """A copy of the scenario with one configuration applied to side's team; returns (scenario, realised mean attribute
     shift per starter in in-game points). xi = [(roster index, group)] in lineup order."""
@@ -106,9 +117,11 @@ def build(a):
     if not found: raise SystemExit(f'No saved matches of {", ".join(a.team)} (after --exclude) in {exec_real.SAVED}')
     A = study.app(); out.mkdir(parents=True, exist_ok=True); bins = out / 'bins'; bins.mkdir(exist_ok=True)
     matches, bases, ids = [], [], level_ids() if a.level else []
+    tactic = study.tactic_sources([a.tactic], out)[0] if a.tactic else None; env = familiarity_env(a.familiarity)
     for name, path, side in found:
         b = A.validate_scenario(A.SAVED_MATCHES.open(path).default)
         if a.level: b = A.validate_scenario(apply_level(b, ids, a.level))
+        if tactic: b = A.validate_scenario(study.apply_tactic(b, side, tactic, out))   # also picks the XI for it
         xi = [(i, GROUP_OF[ns.position_group(ip)]) for i, ip, _ in ns.starters(b['teams'][side])]
         matches.append({'name': name, 'path': str(Path(path).resolve()), 'side': side, 'competition': Path(path).parent.name, 'xi': xi})
         bases.append(b)
@@ -120,7 +133,7 @@ def build(a):
     for k, m in enumerate(matches):
         s, _ = apply_config(bases[k], m['side'], m['xi'], {'cond': [100] * 11, 'sharp': [100] * 11, 'sign': [0] * 11}, fields)
         f = bins / f'control_{k}.bin'; f.write_bytes(A.encode_scenario(A.validate_scenario(s)))
-        jobs.append(['P', f'C|{k}', m['path'], str(f), {}, CONTROL_SEEDS])
+        jobs.append(['P', f'C|{k}', m['path'], str(f), env, CONTROL_SEEDS])
     for c in range(a.configs):
         k = c % M; m = matches[k]; d = draw(rng)
         s, shift = apply_config(bases[k], m['side'], m['xi'], d, fields); v = A.validate_scenario(s)
@@ -131,12 +144,13 @@ def build(a):
                     problems.append(f'configuration {c}, roster index {i}: the validator changed the edited values')
         f = bins / f'{c}.bin'; f.write_bytes(A.encode_scenario(v)); seed = c // M + 1
         configs.append({'c': c, 'k': k, 'seed': seed, **d, 'shift': [round(x, 4) for x in shift]})
-        jobs.append(['P', f'P|{c}|{k}', m['path'], str(f), {}, 1, seed])
+        jobs.append(['P', f'P|{c}|{k}', m['path'], str(f), env, 1, seed])
         if c and c % 2000 == 0: print(f'built {c} of {a.configs}', flush=True)
     (out / 'design.json').write_text(json.dumps({'configs': configs}))
     (out / 'jobs_all.json').write_text(json.dumps(jobs)); (out / 'jobs.json').write_text(json.dumps(jobs))
-    title = "Study 31: one player's condition and sharpness" + (f', every player of both sides at {a.level}' if a.level else '')
-    meta = {'title': title, 'team': a.team, 'level': a.level, 'matches': matches, 'fixtures': nfix,
+    title = ("Study 31: one player's condition and sharpness" + (f', every player of both sides at {a.level}' if a.level else '')
+             + (f', {tactic[0]}' if tactic else '') + (f', familiarity held at {a.familiarity}' if a.familiarity is not None else ''))
+    meta = {'title': title, 'team': a.team, 'level': a.level, 'tactic': tactic and tactic[0], 'familiarity': a.familiarity, 'matches': matches, 'fixtures': nfix,
             'configs': a.configs, 'pilot': min(a.pilot, a.configs), 'control_seeds': CONTROL_SEEDS, 'seed': a.seed,
             'fields': [label for label, _ in fields], 'problems': problems}
     (out / 'meta.json').write_text(json.dumps(meta, indent=1))
@@ -370,6 +384,8 @@ def main():
     sub = p.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build'); b.add_argument('out'); b.add_argument('--team', action='append', required=True, help='your club (repeatable)')
     b.add_argument('--level', type=int, choices=range(1, 21), metavar='1-20', help='every attribute of every player of both sides at this value first')
+    b.add_argument('--tactic', help='your side plays this instead of the saved tactic: preset:STYLE or FILE.fmf (XI picked by position)')
+    b.add_argument('--familiarity', type=int, choices=range(0, 101), metavar='0-100', help='tactical familiarity held at this level for both sides')
     b.add_argument('--exclude', action='append', default=[], help='leave out matches whose path contains this text (repeatable)')
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)

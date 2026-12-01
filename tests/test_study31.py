@@ -216,10 +216,20 @@ class Level(unittest.TestCase):
         self.assertEqual(len(ids), 52); self.assertFalse(names & {'LeftFoot', 'RightFoot'}); self.assertIn('Consistency', names)
 
 
+class HeldFamiliarity(unittest.TestCase):
+    def test_familiarity_env(self):
+        env = S.familiarity_env(80)['FM27_MAC_EXEC_FIELDS'].split(',')
+        self.assertEqual(len(env), 2 * 24 + 2 * 2)   # 24 area bytes and the two complexity bytes, both sides
+        self.assertIn('0:1=80', env); self.assertIn('1:24=80', env); self.assertIn(f'0:{0x19}=50', env); self.assertIn(f'1:{0x1a}=50', env)
+
+    def test_saved_familiarity_is_no_env(self):
+        self.assertEqual(S.familiarity_env(None), {})
+
+
 class Build(unittest.TestCase):
     def test_build_refuses_existing_results(self):
         out = Path(tempfile.mkdtemp()); (out / 'results.jsonl').write_text('{}\n')
-        a = argparse.Namespace(out=str(out), team=['Any'], exclude=[], configs=10, pilot=5, seed=31, level=None)
+        a = argparse.Namespace(out=str(out), team=['Any'], exclude=[], configs=10, pilot=5, seed=31, level=None, tactic=None, familiarity=None)
         with self.assertRaises(SystemExit): S.build(a)
 
     @unittest.skipUnless(HAVE_CATALOG, 'private/catalog.json not prepared')
