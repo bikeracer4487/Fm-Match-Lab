@@ -8,10 +8,13 @@ regression with a constant per saved match gives the cost of one player at each 
 and per position), the value of a point of every attribute, and whether the cost grows with the player's quality.
 
   .venv/bin/python port/validation/study31_player_condition.py build runs/study31 --team "Your Club" [--exclude Friendly]
-        [--configs 15000] [--pilot 2000] [--seed 31]
+        [--configs 15000] [--pilot 2000] [--seed 31] [--level 12] [--team "Another Club" ...]
   .venv/bin/python port/validation/study31_player_condition.py pilot runs/study31 [--workers 6]   # checks, then noise
   .venv/bin/python port/validation/study31_player_condition.py run runs/study31 [--workers 6]     # resumable
   .venv/bin/python port/validation/study31_player_condition.py report runs/study31 [--season-games 46]
+
+--level N first sets every attribute (except the feet) of every player of both sides to N, as in Study 2's levelled
+squads: run it at several levels (same --seed, so the same draws) to see whether the costs depend on ability.
 
 Matches come from the backup of every match FM27 saved (src/match_backup.py). Results stay in the study folder; keep it
 under the git-ignored runs/. Design: OUT/design.json (levels, attribute signs and realised shifts per starter).
@@ -49,6 +52,21 @@ def attribute_fields():
     return [(label, aid) for aid, label in sorted(study.attribute_ids().values()) if label not in SKIP | HIDDEN]
 
 
+def level_ids():
+    """Attribute ids set by --level: every catalogue attribute except the feet (players keep their preferred foot)."""
+    import study
+    return sorted(aid for aid, label in study.attribute_ids().values() if label not in SKIP)
+
+
+def apply_level(base, ids, n):
+    """A copy of the scenario with every player of both sides at n (in-game, 1-20) in each attribute of ids."""
+    s = copy.deepcopy(base)
+    for t in s['teams']:
+        for p in t['players']:
+            for a in ids: p['attributes'][a] = n * 5
+    return s
+
+
 def apply_config(base, side, xi, cfg, fields):
     """A copy of the scenario with one configuration applied to side's team; returns (scenario, realised mean attribute
     shift per starter in in-game points). xi = [(roster index, group)] in lineup order."""
@@ -80,12 +98,17 @@ def build(a):
     if (out / 'results.jsonl').exists():
         raise SystemExit(f'{out} already has results; build a new study in a new folder (the design would no longer match them)')
     import exec_real, study, neutral_study as ns
-    found = sorted((m for m in exec_real.matches(a.team.replace(' ', '_')) if not any(x in m[1] for x in a.exclude)), key=lambda m: m[1])
-    if not found: raise SystemExit(f'No saved matches of {a.team} (after --exclude) in {exec_real.SAVED}')
+    found = {}
+    for team in a.team:   # a match of two listed clubs is tested for the first one listed
+        for m in exec_real.matches(team.replace(' ', '_')):
+            if not any(x in m[1] for x in a.exclude): found.setdefault(m[1], m)
+    found = sorted(found.values(), key=lambda m: m[1])
+    if not found: raise SystemExit(f'No saved matches of {", ".join(a.team)} (after --exclude) in {exec_real.SAVED}')
     A = study.app(); out.mkdir(parents=True, exist_ok=True); bins = out / 'bins'; bins.mkdir(exist_ok=True)
-    matches, bases = [], []
+    matches, bases, ids = [], [], level_ids() if a.level else []
     for name, path, side in found:
         b = A.validate_scenario(A.SAVED_MATCHES.open(path).default)
+        if a.level: b = A.validate_scenario(apply_level(b, ids, a.level))
         xi = [(i, GROUP_OF[ns.position_group(ip)]) for i, ip, _ in ns.starters(b['teams'][side])]
         matches.append({'name': name, 'path': str(Path(path).resolve()), 'side': side, 'competition': Path(path).parent.name, 'xi': xi})
         bases.append(b)
@@ -112,7 +135,8 @@ def build(a):
         if c and c % 2000 == 0: print(f'built {c} of {a.configs}', flush=True)
     (out / 'design.json').write_text(json.dumps({'configs': configs}))
     (out / 'jobs_all.json').write_text(json.dumps(jobs)); (out / 'jobs.json').write_text(json.dumps(jobs))
-    meta = {'title': "Study 31: one player's condition and sharpness", 'team': a.team, 'matches': matches, 'fixtures': nfix,
+    title = "Study 31: one player's condition and sharpness" + (f', every player of both sides at {a.level}' if a.level else '')
+    meta = {'title': title, 'team': a.team, 'level': a.level, 'matches': matches, 'fixtures': nfix,
             'configs': a.configs, 'pilot': min(a.pilot, a.configs), 'control_seeds': CONTROL_SEEDS, 'seed': a.seed,
             'fields': [label for label, _ in fields], 'problems': problems}
     (out / 'meta.json').write_text(json.dumps(meta, indent=1))
@@ -253,7 +277,9 @@ def pilot(a):
     d = out / 'pilot_dumps'; d.mkdir(exist_ok=True); bad = []
     for cfg in design[:3]:   # 1. the engine's input holds exactly the configuration
         m = meta['matches'][cfg['k']]
-        natural = host_dump(m['path'], None, d / f"natural_{cfg['k']}.json"); got = host_dump(m['path'], out / 'bins' / f"{cfg['c']}.bin", d / f"{cfg['c']}.json")
+        # the reference is the match's control scenario: levelled (with --level) and at 100%, before the draw
+        natural = host_dump(m['path'], out / 'bins' / f"control_{cfg['k']}.bin", d / f"control_{cfg['k']}.json")
+        got = host_dump(m['path'], out / 'bins' / f"{cfg['c']}.bin", d / f"{cfg['c']}.json")
         bad += [f"configuration {cfg['c']}: {x}" for x in dump_mismatches(cfg, m['xi'], got, natural, m['side'], fields)]
     print(f'Input check (3 configurations): {len(bad)} mismatches'); [print('  ', x) for x in bad[:20]]
     jobs = json.loads((out / 'jobs_all.json').read_text())   # 2. play the pilot and the unchanged controls
@@ -342,7 +368,8 @@ def report(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='cmd', required=True)
-    b = sub.add_parser('build'); b.add_argument('out'); b.add_argument('--team', required=True)
+    b = sub.add_parser('build'); b.add_argument('out'); b.add_argument('--team', action='append', required=True, help='your club (repeatable)')
+    b.add_argument('--level', type=int, choices=range(1, 21), metavar='1-20', help='every attribute of every player of both sides at this value first')
     b.add_argument('--exclude', action='append', default=[], help='leave out matches whose path contains this text (repeatable)')
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)

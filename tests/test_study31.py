@@ -197,10 +197,29 @@ class Report(unittest.TestCase):
         self.assertNotIn('nan', text.lower()); self.assertNotIn('Home0', text)   # no team names from the save
 
 
+class Level(unittest.TestCase):
+    def test_level_sets_every_player_on_both_sides(self):
+        b = base(); s = S.apply_level(b, [ID1, ID2], 8)
+        for t in s['teams']:
+            for p in t['players']: self.assertEqual((p['attributes'][ID1], p['attributes'][ID2], p['attributes'][REFLEXES]), (40, 40, 50))
+        self.assertEqual(b['teams'][0]['players'][0]['attributes'][ID1], 50)   # the base is not changed
+
+    def test_level_then_random_shift(self):
+        s = S.apply_level(base(), [ID1], 20); c = config(sign=1)
+        out, shifts = S.apply_config(s, 0, XI, c, [('A', ID1)])
+        self.assertEqual(out['teams'][0]['players'][1]['attributes'][ID1], 100); self.assertEqual(shifts[1], 0.0)   # 20 cannot go up
+
+    @unittest.skipUnless(HAVE_CATALOG, 'private/catalog.json not prepared')
+    def test_level_ids_keep_the_feet(self):
+        ids = S.level_ids(); import study
+        names = {label for aid, label in study.attribute_ids().values() if aid in ids}
+        self.assertEqual(len(ids), 52); self.assertFalse(names & {'LeftFoot', 'RightFoot'}); self.assertIn('Consistency', names)
+
+
 class Build(unittest.TestCase):
     def test_build_refuses_existing_results(self):
         out = Path(tempfile.mkdtemp()); (out / 'results.jsonl').write_text('{}\n')
-        a = argparse.Namespace(out=str(out), team='Any', exclude=[], configs=10, pilot=5, seed=31)
+        a = argparse.Namespace(out=str(out), team=['Any'], exclude=[], configs=10, pilot=5, seed=31, level=None)
         with self.assertRaises(SystemExit): S.build(a)
 
     @unittest.skipUnless(HAVE_CATALOG, 'private/catalog.json not prepared')
