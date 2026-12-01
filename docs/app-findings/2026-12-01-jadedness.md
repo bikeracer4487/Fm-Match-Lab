@@ -1,6 +1,6 @@
 # Jadedness in a match: no cost up to 400, then a modest one; the app's steps are far too harsh
 
-**Status:** provisional: the mechanism below was found on 1 December 2026, and Study 34 (one player at a time, running) is to confirm it. Recovery and injury effects are not measured.
+**Status:** provisional: Study 34 Part 2 (one player at a time, jadedness and sharpness together) is running. The kick-off drop (Part 1) is final. Recovery and injury effects are not measured.
 **Study:** docs/studies/32-jadedness.md · **Runs:** runs/jadedness (not committed) · **Game:** FM27 27.1.1 · **Finished:** 1 December 2026
 **Evidence label for the app:** FM27 measured (FM27 Match Lab, Study 32)
 
@@ -28,33 +28,48 @@ The steps give a player at or below `upTo` that factor, so each suggested factor
 For scale: the app's ×0.70 equals about 2.9 attribute points at R̄ 50 and ×0.40 about 5.7; the engine charges 0.2-0.9
 and 1.3-1.8. A starter at 700 costs about what 90% condition costs; at 1,000 about 85% condition.
 
-## Mechanism: jadedness lowers match sharpness at kick-off
+## The kick-off drop in sharpness (Study 34 Part 1)
 
-Found on 1 December 2026, while Study 34 was being built. The engine lowers a jaded player's match sharpness when the
-match starts. It leaves condition and the second sharpness field alone. This was read from the player's record after
-the engine's preparation, for 33 starters at jadedness 200 to 1,000.
+The engine lowers a jaded player's match sharpness when the match starts. This is read from each player's record after
+the engine's preparation, with no match played: 453 players in 12 preparations of 4 saved matches from both saves,
+starters and substitutes on both sides. Every pair of saved sharpness (100, 90, 75, 60, 50, 35%) and jadedness (0, 300,
+400, 500, 600, 700, 850, 1,000) was written for at least 9 players, half at 100% condition and half at 70%.
 
-| Jadedness | Sharpness lost at kick-off (percentage points, each player within about 1.5) |
-|---|---|
-| 200, 300 | 0 |
-| 390-410 | 0.5 |
-| 500 | 5-7 |
-| 600 | 11 |
-| 700 | 15-16 |
-| 850 | 22-23 |
-| 1,000 | 30-31 |
+**The formula, as the app should apply it to the sharpness it imports (FMRTE's stored value, before the drop):**
 
-- **About 1 point of sharpness for every 20 jadedness above about 390,** whatever the saved sharpness (94-100% here).
-- **In attribute points, through Study 31's sharpness costs,** a starter at 100% sharpness loses 0.1 at 500, 0.25 at
-  600, 0.5 at 700, 0.9 at 850 and 1.25 at 1,000. That is about two thirds of the whole-squad figures above. The rest may
-  be the whole-squad design: jaded substitutes, and the assistant making fewer substitutions.
-- **For the app** there are two ways to use this.
-  - Keep a jadedness cost on its own: the table above, or Study 34's per-player figures when they come.
-  - Model jadedness as lost sharpness: effective sharpness = sharpness − max(0, jadedness − 390) ÷ 20 points, then
-    the sharpness cost. This follows the engine, and it charges a jaded, unsharp player on the steeper part of the
-    sharpness curve.
-  - Don't do both: the second already contains the first. The sharpness the app imports (FMRTE) is the stored value,
-    before this kick-off drop.
+    if jadedness > 383:  kick-off sharpness = max(50%, saved sharpness − (jadedness − 383) ÷ 20)
+    otherwise:           kick-off sharpness = saved sharpness
+
+- **Threshold:** 383, fitted. At exactly 400 the drop is 0 to 1.3 points, and whether a player is touched varies a
+  little by player. The app's `jadedThreshold` of 400 is close enough.
+- **Rate:** 1.00 sharpness point per 20 jadedness. The form is points, not a share: the same number of points at 100,
+  90 and 75%. A share of the saved sharpness fits twice as badly (residual SD 1.48 points against 0.78).
+- **Floor: 50%.** No jaded player kicks off below it.
+- **A jaded player saved below 50% is lifted to 50%.** At 35% sharpness and jadedness 500 or more, every player read
+  kicks off at 50%. This is in the formula: max(50%, …).
+- **Spread:** residual SD 0.78 points. The largest miss in Part 1 was 2.2 points away from 400. In Study 34's checks
+  one starter misses by 2.9, so the pilot allows 3.5.
+- **What else moves it:** nothing the app needs. Each of these changes the drop by less than half a sharpness point
+  (about 0.03 attribute points):
+  - Natural Fitness above 13: −0.45 points, t −5.6;
+  - Stamina above 13: +0.2, t 2.5;
+  - condition 70% against 100%: +0.13, t 1.6;
+  - substitute against starter: +0.08, t 1.0;
+  - age: +0.04.
+- **Unchanged:** a substitute's sharpness is lowered too. Condition and the second sharpness field are never changed.
+
+Measured sharpness points taken off, means over 9-10 players (the full table, with ranges, is in Study 34's page):
+
+| Saved sharpness | 300 | 400 | 500 | 600 | 700 | 850 | 1,000 |
+|---|---|---|---|---|---|---|---|
+| 100% | 0 | 0.6 | 5.5 | 10.6 | 15.8 | 23.6 | 30.8 |
+| 90% | 0 | 0.7 | 5.7 | 10.9 | 16.3 | 23.2 | 30.7 |
+| 75% | 0 | 1.1 | 6.2 | 11.2 | 15.4 | 23.4 | 25.0 (floor) |
+| 60% | 0 | 1.3 | 5.5 | 9.9 (floor) | 10 (floor) | 10 (floor) | 10 (floor) |
+| 50% | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 35% | 0 | lifted for some | −15 (lifted to 50) | −15 | −15 | −15 | −15 |
+
+What the drop costs in a match, and whether anything is left over once it is counted, is Study 34 Part 2 (running).
 
 ## How to convert
 
@@ -82,4 +97,4 @@ factor formula above, with the app's own ΔR and R̄.
 - Rest advice (`restLimitRules`, `holidayMargin`): this only says the in-match cost is small until about 600; the
   case for resting at 400-600 rests on recovery and injury, not on match performance.
 
-**History:** 1 December 2026: first version. Same day: the kick-off sharpness mechanism added; provisional until Study 34.
+**History:** 1 December 2026: first version. Same day: the kick-off sharpness mechanism added; provisional until Study 34. Same day: Study 34 Part 1's formula (floor 50%, lift) replaces the first reading.
