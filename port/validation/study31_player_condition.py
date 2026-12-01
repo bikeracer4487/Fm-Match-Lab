@@ -63,7 +63,9 @@ def draw(rng, n=11, positions=False, others=False, jadedness=False):
          'sign': [rng.choice((-1, 0, 0, 1)) for _ in range(n)]}
     if positions: d['pos'] = [20 if rng.random() < 0.5 else rng.choice(POSITION) for _ in range(n)]
     if others: d['oth'] = [20 if rng.random() < 0.5 else rng.choice(OTHERS) for _ in range(n)]
-    if jadedness: d['jade'] = [0 if rng.random() < 0.5 else rng.choice(JADED) for _ in range(n)]
+    if jadedness:   # the engine lowers a jaded player's sharpness at kick-off, so his saved sharpness stays (level 100)
+        d['jade'] = [0 if rng.random() < 0.5 else rng.choice(JADED) for _ in range(n)]
+        d['sharp'] = [100 if jd else v for v, jd in zip(d['sharp'], d['jade'])]
     return d
 
 
@@ -110,7 +112,9 @@ def apply_config(base, side, xi, cfg, fields, slots=None):
     shifts = []
     for j, (i, g) in enumerate(xi):
         p = t['players'][i]; c, sh = cfg['cond'][j] * 100, cfg['sharp'][j] * 100
-        p['native_profile'].update(condition=c, sharpness=sh, sharpness_secondary=sh)
+        p['native_profile'].update(condition=c)
+        if not ('jade' in cfg and cfg['jade'][j]):   # a jaded starter's sharpness as saved: the engine lowers it at kick-off
+            p['native_profile'].update(sharpness=sh, sharpness_secondary=sh)
         if 'jade' in cfg: p['native_profile']['fatigue_raw'] = cfg['jade'][j]
         used = [a for label, a in fields if g == 'GK' or label not in GK_ONLY]; total = 0
         for a in used:
@@ -318,6 +322,7 @@ def dump_mismatches(cfg, xi, dumped, natural, side, fields, slots=None):
             if slots and 'pos' in cfg and g != 'GK':
                 for r in set(slots[j]): want[r] = cfg['pos'][j]
             if 'jade' in cfg: prof[18] = cfg['jade'][j]
+            if 'jade' in cfg and cfg['jade'][j]: del prof[16], prof[17]   # left as saved (the host reads it back after kick-off)
         else:
             who = f'substitute {i}'; prof = {15: 10000, 16: 10000, 17: 10000, **({18: 0} if 'jade' in cfg else {})}
         msgs += [f'{who}: {PROFILE[k]} {got["profile"][k]}, expected {v}' for k, v in prof.items() if got['profile'][k] != v]
