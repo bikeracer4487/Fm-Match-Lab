@@ -112,15 +112,24 @@ class MatchBase:
         self.engine_path='fixture'if natural else ENGINE_PATH
         self.default=defaults(self,team_names)
 
+# Choices the game stores as two option bits together (27.1: Progress through Both Flanks = the Left and Right bits; its
+# own bit never appears in a saved match). Only labels the match: unchanged instructions are never written back.
+COMBINED_OPTIONS={frozenset({2001548153,1299723626}):1849981002}
+
+def team_instruction(g,bits):
+    """The option id of team-instruction group g set in a team's creator bits."""
+    active=[o['id']for o in g['options'] if o['native_bit'] and bits>>o['native_bit']&1]
+    if len(active)>1:
+        if frozenset(active) in COMBINED_OPTIONS:return COMBINED_OPTIONS[frozenset(active)]
+        raise ValueError('ambiguous fixture team instruction')
+    return active[0] if active else next((o['id']for o in g['options'] if not o['native_bit']),g['options'][0]['id'])
+
 def defaults(base=None,team_names=None):
     base=base or BUNDLED_PARTS;teams=[]
     for side,t in enumerate(base.snapshot['teams']):
         creator=bytes.fromhex(t['creator_hex']);bits=int.from_bytes(creator[:16],'little')
         instructions={}
-        for g in GROUPS.values():
-            active=[o['id']for o in g['options'] if o['native_bit'] and bits>>o['native_bit']&1]
-            if len(active)>1:raise ValueError('ambiguous fixture team instruction')
-            instructions[str(g['id'])]=active[0] if active else next((o['id']for o in g['options'] if not o['native_bit']),g['options'][0]['id'])
+        for g in GROUPS.values():instructions[str(g['id'])]=team_instruction(g,bits)
         phases=[]
         for phase in range(2):
             cells=[]
@@ -316,6 +325,8 @@ def validate_scenario(data):
                     if type(v)is not int or v not in [o['id']for o in g['options']]:raise ValueError('Unknown player instruction option')
                     ncell['instructions'][str(g['id'])]=v
                     preserved=retained is not None and retained['instructions'].get(str(g['id']))==v
+                    # the match's own value on its own cell: the game set it, and unchanged it is never written back
+                    preserved=preserved or (c['position']==original['position']and c['role']==original['role']and original['instructions'].get(str(g['id']))==v)
                     if data['rules']=='game'and v and not preserved and (g['phase']!=phase or policy[v]!='0'):raise ValueError(f'{g["label"]} is restricted by the current role; use a role preset or change the role')
                 target=integer(c['target_player'],0,255,'marking target player')
                 if target!=255 and target>=len(DEFAULT['teams'][1-side]['players']):raise ValueError('Marked player does not exist')

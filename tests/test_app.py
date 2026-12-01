@@ -91,5 +91,72 @@ class Encoding(unittest.TestCase):
         with self.assertRaises(ValueError): self.app.validate_scenario(s)
 
 
+@unittest.skipUnless(HAVE_PRIVATE, 'private inputs not prepared')
+class TeamInstructionBits(unittest.TestCase):
+    """Reading a team's instruction choices from its saved bits (27.1: Progress through Both Flanks is stored as the
+    Left and Right bits together, never as its own bit)."""
+    @classmethod
+    def setUpClass(cls):
+        Encoding.setUpClass.__func__(cls)   # same environment and import as the encoder tests
+        cls.group = next(g for g in cls.app.GROUPS.values() if g['name'] == 'ProgressThrough')
+        cls.bit = {o['source_gif'].split(' - ')[1]: o for o in cls.group['options']}
+
+    def test_left_and_right_read_as_both_flanks(self):
+        self.assertEqual(self.app.team_instruction(self.group, 1 << 21 | 1 << 22), self.bit['Both Flanks']['id'])
+
+    def test_single_and_none(self):
+        self.assertEqual(self.app.team_instruction(self.group, 1 << 21), self.bit['Left']['id'])
+        self.assertEqual(self.app.team_instruction(self.group, 0), self.bit['Balanced']['id'])
+
+    def test_other_combinations_still_rejected(self):
+        with self.assertRaises(ValueError): self.app.team_instruction(self.group, 1 << 21 | 1 << 23)
+
+
+@unittest.skipUnless(HAVE_PRIVATE, 'private inputs not prepared')
+class SavedPlayerInstructions(unittest.TestCase):
+    """A match's own player instructions pass the role rules unchanged (27.1 stores some, e.g. Tackling, on the
+    in-possession cell too); a restricted instruction added by an edit is still rejected."""
+    @classmethod
+    def setUpClass(cls):
+        Encoding.setUpClass.__func__(cls)
+
+    def test_added_restricted_instruction_rejected(self):
+        A = self.app; s = copy.deepcopy(A.DEFAULT); B = A.base_of(s)
+        for phase, cells in enumerate(s['teams'][0]['phases']):
+            for i, c in enumerate(cells):
+                pol = A.cell_policy(0, phase, i, c, B)
+                for g in A.PIS.values():
+                    if c['instructions'][str(g['id'])]: continue
+                    bad = next((o['id'] for o in g['options'] if o['id'] and (g['phase'] != phase or pol[o['id']] != '0')), None)
+                    if bad:
+                        c['instructions'][str(g['id'])] = bad
+                        with self.assertRaises(ValueError): A.validate_scenario(s)
+                        return
+        self.skipTest('no restricted instruction to add in this sample')
+
+
+@unittest.skipUnless(HAVE_PRIVATE, 'private inputs not prepared')
+class SetPieceStrategies(unittest.TestCase):
+    """27.1 saves delivery strategies the editor does not offer (attacking wide free kicks at 3). Unchanged, they are
+    never written back, so they must pass; set by an edit, they are still rejected."""
+    @classmethod
+    def setUpClass(cls):
+        Encoding.setUpClass.__func__(cls)
+        import fm27_setpieces
+        cls.sp = fm27_setpieces
+
+    def base(self):
+        b = copy.deepcopy(self.sp.DEFAULTS[0]); b['routines']['7'][0]['strategy'] = 3; return b
+
+    def test_unchanged_saved_strategy_passes(self):
+        b = self.base()
+        self.assertEqual(self.sp.normalize(copy.deepcopy(b), 0, 18, b)['routines']['7'][0]['strategy'], 3)
+        self.assertEqual(self.sp.encode(self.sp.normalize(copy.deepcopy(b), 0, 18, b), 0, b), [])
+
+    def test_edited_to_unoffered_strategy_rejected(self):
+        b = copy.deepcopy(self.sp.DEFAULTS[0]); b['routines']['7'][0]['strategy'] = 0; v = self.base()
+        with self.assertRaises(ValueError): self.sp.normalize(v, 0, 18, b)
+
+
 if __name__ == '__main__':
     unittest.main()

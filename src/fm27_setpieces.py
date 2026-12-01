@@ -37,9 +37,9 @@ def normalize(value,side,roster_size,base=None):
   if not isinstance(v,list)or len(v)>roster_size or any(type(i)is not int for i in v)or len(set(v))!=len(v):raise ValueError('Invalid set-piece role player order')
   out['role_priorities'][str(g)]=[integer(i,0,roster_size-1)for i in v]
  for kind in range(10):
-  rows=value['routines'][str(kind)];base=base_defaults['routines'][str(kind)][0];result=[]
+  rows=value['routines'][str(kind)];saved=base_defaults['routines'][str(kind)];base=saved[0];result=[]
   if not isinstance(rows,list)or not 1<=len(rows)<=3:raise ValueError('Each set piece keeps 1–3 routines')
-  for row in rows:
+  for n,row in enumerate(rows):
    r={'name':str(row['name'])[:48],'frequency':integer(row['frequency'],0,2)}
    r['opaque_flags']=integer(row.get('opaque_flags',0),0,255)
    for k in ['strategy','swing']:
@@ -48,6 +48,7 @@ def normalize(value,side,roster_size,base=None):
      r[k]=255
     elif k=='strategy' and (kind,row[k]) in ((5,3),(7,6),(8,3)):
      r[k]=row[k]
+    elif n<len(saved)and row[k]==saved[n][k]:r[k]=row[k]   # unchanged: never written (27.1 saves values the editor does not offer)
     else:r[k]=integer(row[k],0,1 if k=='swing'else 2)
    priority=row['priority']
    if not isinstance(priority,list)or sorted(priority)!=sorted(base['priority']):raise ValueError('Set-piece assignment order must keep the game’s role categories')
