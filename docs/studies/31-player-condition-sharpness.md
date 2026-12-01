@@ -14,7 +14,7 @@ Six runs of 5,000 replays each (about 30,000 in all) on FM27 27.1.1:
 | Run | Matches | Players | Tactic and familiarity |
 |---|---|---|---|
 | Ability 8, 12, 16 | 8 League Two matches | every player of both sides levelled to 8, 12 or 16 | the saved tactics and familiarity |
-| WOLVERINE, Gegenpress, Tiki-Taka | 12 matches (League Two, Championship, cup); Tiki-Taka 16 (4 later matches added) | everyone at 12 | that tactic for the team, familiarity held at 80 for both sides |
+| WOLVERINE, Gegenpress, Tiki-Taka | 12 matches (League Two, Championship, cup) | everyone at 12 | that tactic for the team, familiarity held at 80 for both sides |
 
 Each run passed a pilot first: 99.8% or more of the configurations played, every changed replay differed from the
 unchanged one, and the residual noise (0.49-0.53 expected points per replay) gives a standard error of about 0.008
@@ -27,22 +27,22 @@ Cost of ONE outfield starter at that level against 100%, in expected points (xPt
 
 | Condition | xPts per game | Per season | | Sharpness | xPts per game | Per season |
 |---|---|---|---|---|---|---|
-| 90% | −0.036 | −1.7 | | 90% | −0.011 | −0.5 |
-| 85% | −0.053 | −2.4 | | 75% | −0.033 | −1.5 |
-| 80% | −0.071 | −3.3 | | 60% | −0.054 | −2.5 |
-| 70% | −0.100 | −4.6 | | 50% | −0.066 | −3.0 |
-| 60% | −0.138 | −6.3 | | 35% | −0.088 | −4.0 |
+| 90% | −0.037 | −1.7 | | 90% | −0.008 | −0.4 |
+| 85% | −0.054 | −2.5 | | 75% | −0.031 | −1.4 |
+| 80% | −0.067 | −3.1 | | 60% | −0.055 | −2.5 |
+| 70% | −0.100 | −4.6 | | 50% | −0.067 | −3.1 |
+| 60% | −0.136 | −6.3 | | 35% | −0.087 | −4.0 |
 
-Every level except sharpness 90% is clear of noise in every run (|t| 4-20). Actual points fall a little more than
-xPts (condition 60%: −0.178 a game), because low condition also costs finishing.
+Every level except sharpness 90% (pooled t −2.7) is clear of noise in every run (|t| 4-20). Actual points fall a little more than
+xPts (condition 60%: −0.173 a game), because low condition also costs finishing.
 
 - **Condition costs more than sharpness, level for level.** The curve steepens below 80%: 60% costs twice what 80%
   does. Sharpness at 90% costs almost nothing; at 35% it costs about as much as condition at 75-80%.
-- **For scale:** one in-game attribute point on every attribute of one outfield starter is worth +0.033 xPts a game
-  (FB, CB, AM and ST 0.033-0.036, DM 0.026, GK 0.008). So 60% condition costs as much as that player being about 4
+- **For scale:** one in-game attribute point on every attribute of one outfield starter is worth +0.032 xPts a game
+  (FB, CB, AM and ST 0.032-0.035, DM 0.027, GK 0.006). So 60% condition costs as much as that player being about 4
   attribute points worse; 80% condition or 50% sharpness about 2.
 - **Mechanism: mostly defending.** At 60% condition the team concedes +0.19 xG a game and creates −0.09; at 35%
-  sharpness +0.11 against and −0.06 for. Tired players lose more at the back than going forward.
+  sharpness +0.10 against and −0.06 for. Tired players lose more at the back than going forward.
 - **The assistant hides part of the cost.** Outfield starters at 100% play 93.5 minutes on average; at 60% condition
   82 minutes, because the assistant takes them off sooner. The costs above include that, as in the game. Sharpness
   barely changes minutes (91-93).
@@ -62,9 +62,9 @@ weak match as in a strong one.
 ### Does a better player lose more? Yes, within a match
 
 Within each run, a starter whose attributes are higher than his team-mates' and opponents' loses more when tired or
-unsharp. Pooled over the six runs, the extra cost per attribute point is −0.008 xPts at condition 60% (t −5.3),
-−0.007 at 70% (t −4.2), −0.004 at 80% (t −2.4), and −0.004 to −0.009 at sharpness 75% and below (t −2.7 to −5.5);
-nothing at 85-90%. Four of the six runs show it on their own (p 0.002 to < 0.001), and the runs agree with each
+unsharp. Pooled over the six runs, the extra cost per attribute point is −0.008 xPts at condition 60% (t −5.1),
+−0.008 at 70% (t −5.3), −0.004 at 80% (t −2.3), and −0.004 to −0.008 at sharpness 75% and below (t −2.2 to −5.2);
+nothing at 85-90%. Five of the six runs show it on their own (p 0.012 to 0.001), and the runs agree with each
 other.
 
 That is close to what a factor multiplying the player's value predicts (cost ÷ attribute level: −0.012 at condition
@@ -73,37 +73,42 @@ together with the ability result: what matters is a player's quality **relative 
 his absolute ability. Raising every player in the match leaves the cost unchanged; making one player better than the
 rest makes his tiredness cost more.
 
-### Does the cost depend on the tactic? Condition no; sharpness a little
+### Does the cost depend on the tactic? Condition no; sharpness only for the user's own tactic
+
+Same 12 matches, every player at 12, familiarity held at 80 for both sides; only the team's tactic differs.
 
 | Level | WOLVERINE | Gegenpress | Tiki-Taka |
 |---|---|---|---|
-| Condition 80% | −0.077 | −0.067 | −0.088 |
-| Condition 60% | −0.126 | −0.124 | −0.146 |
-| Sharpness 90% | −0.031 | −0.005 | −0.026 |
-| Sharpness 75% | −0.051 | −0.025 | −0.028 |
-| Sharpness 60% | −0.070 | −0.057 | −0.037 |
+| Condition 80% | −0.077 | −0.067 | −0.064 |
+| Condition 60% | −0.126 | −0.124 | −0.136 |
+| Sharpness 90% | −0.031 | −0.005 | −0.009 |
+| Sharpness 75% | −0.051 | −0.025 | −0.017 |
+| Sharpness 60% | −0.070 | −0.057 | −0.042 |
+| Sharpness 50% | −0.081 | −0.064 | −0.063 |
 
-The condition curves are the same under the three tactics (p 0.25). The sharpness curves differ (p 0.021), but
-without a clear pattern: WOLVERINE pays about 0.02-0.03 more at 60-75% than both presets (t −2.0 to −2.9), and
-Gegenpress pays nothing at 90% where the other two pay about 0.03. Treat a tactic effect on sharpness as possible
-and small (at most about 1 point a season per player); confirm it before building on it. All three tactic runs show
-a small cost at sharpness 90% that the ability runs (saved tactics, saved familiarity, League Two only) do not.
+- **Condition costs the same under all three tactics** (all five levels together, p 0.81).
+- **The two presets pay the same for low sharpness** (p 0.69). The user's tactic (WOLVERINE) pays about 0.02-0.03 a
+  game more at sharpness 60-90%: against Tiki-Taka p 0.008 (t −2.1 to −3.0 per level), against Gegenpress p 0.07.
+  At 50% and 35% the three agree. A demanding tactic seems to need its players sharp; the extra is at most about
+  1.5 points a season per player, and one tactic is not enough to say which feature of it causes this.
+- **With everyone fit**, the team scored 1.84 expected points a game with WOLVERINE, 1.76 with Gegenpress and 1.64
+  with Tiki-Taka (240 replays each; this study is not built to compare tactics).
 
 ### Positions and goalkeepers
 
 - **No position has its own curve.** One position per ability run differed from the pooled curve at |t| ≥ 3, and a
   different one each time (CB at condition 60% at ability 8, FB at 12, FB on sharpness at 16); none did in the three
   tactic runs. With 60 position tests per run, that is about what chance gives.
-- **Goalkeeper:** low condition costs points (60%: −0.067 xPts, t −6.5). Low sharpness lets in real goals without
-  more xG against: +0.14 to +0.20 goals a game at 75% and below (t 4.9 to 7.0), i.e. worse shot-stopping. xPts cannot
+- **Goalkeeper:** low condition costs points (60%: −0.062 xPts, t −6.1). Low sharpness lets in real goals without
+  more xG against: +0.13 to +0.22 goals a game at 75% and below (t 4.5 to 7.5), i.e. worse shot-stopping. xPts cannot
   see that cost; in real goals it is about as large as an outfield player's at the same level.
 
 ### One player against the whole squad
 
 Part B of the same study changed the whole squad at once on the 8 League Two matches (30 seeds, against the saved
 levels, which average about 96.5%). Divided by eleven, it gives −0.035 actual points a game per player at condition 90%,
-−0.108 at 80%, −0.045 at sharpness 75% and −0.111 at 50%. One player at a time (actual points, pooled): −0.052, −0.088,
-−0.040 and −0.091. Within the noise and the different baselines, the whole squad's cost is about the sum of the
+−0.108 at 80%, −0.045 at sharpness 75% and −0.111 at 50%. One player at a time (actual points, pooled): −0.055, −0.080,
+−0.036 and −0.092. Within the noise and the different baselines, the whole squad's cost is about the sum of the
 players' costs, perhaps slightly more at the lowest levels.
 
 ## Caveats
@@ -111,9 +116,8 @@ players' costs, perhaps slightly more at the lowest levels.
 - **Levelled squads.** All six runs level every player to 8, 12 or 16, so the curves are for typical players in a
   balanced match. They do not include an individual's other attributes (Stamina, Natural Fitness) or personality.
 - **Sixty and below.** Condition below 60% and sharpness below 35% were not tested.
-- **The tactic runs are not quite like for like.** Tiki-Taka was built after 4 more matches had been saved and used
-  16 matches instead of 12. The regression compares each match with itself, so the costs are comparable, but the
-  match mix differs.
+- **Tiki-Taka was run twice.** The first run picked up 4 later matches (16 instead of 12); it was rerun on the same
+  12 matches as the other tactics, and this page uses the rerun (the first run's costs agree within noise).
 - **Many tests.** Each run reports 60 position terms and 10 interaction terms; rely on the pooled curve and the
   pooled interaction, not on single |t| ≈ 2-3 cells.
 
