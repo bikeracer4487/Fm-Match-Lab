@@ -90,8 +90,14 @@ How to design and read one:
   assistant manage live. Prefer instant-result matches.
 
 Write findings up in plain language: what changed, by how much (per game and per season), how sure, and the
-mechanism (more chances, better chances, fewer chances conceded). `docs/studies/` has a page per study (01-30) and an
-index (`README.md`); follow their layout and add new studies to the index.
+mechanism (more chances, better chances, fewer chances conceded). `docs/studies/` has a page per study and an index
+(`README.md`); follow their layout and add new studies to the index.
+
+**Every study that bears on a number in the user's lineup app also gets a findings file** in `docs/app-findings/`
+(layout in its `README.md`): the app's `EngineParameters` names, their current values and evidence labels, the
+measured values with standard errors, the suggested values and how to convert. The app's repository reads these
+files to update its parameters, so write one as soon as a run finishes (mark it provisional while related runs are
+still going), and update it in place when a later run refines it.
 
 ## Coding conventions
 
@@ -134,4 +140,5 @@ index (`README.md`); follow their layout and add new studies to the index.
 | `docs/MACOS.md` | how the Mac host works, its limits, updating after an FM27 patch |
 | `docs/RESEARCH.md` | host options and research switches (attribute and record writes, dumps) |
 | `docs/studies/` | study pages: design, results, caveats, how to reproduce |
+| `docs/app-findings/` | findings for the lineup app, one file per finding, keyed to its parameters (format in its `README.md`) |
 | `port/REPORT.md` | the technical notebook: how each engine function was found and checked |
