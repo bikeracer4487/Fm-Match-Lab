@@ -34,7 +34,7 @@ def files_of(path, skip=()):
 
 def items():
     import match_backup
-    for base in (ROOT / 'runs', ROOT / 'port/mac_host/runs'):
+    for base in (b for b in (ROOT / 'runs', ROOT / 'port/mac_host/runs') if b.is_dir()):   # a clone may have only one
         label = base.relative_to(ROOT).as_posix().replace('/', '_')
         loose = [p for p in sorted(base.iterdir()) if p.is_file()]
         if loose: yield f'{label}__loose', base, loose
