@@ -66,6 +66,12 @@ class ApplyConfig(unittest.TestCase):
         self.assertEqual(shifts[5], 2.0); self.assertEqual(shifts[4], 0.0)
         self.assertEqual(b['teams'][0]['players'][5]['attributes'][ID1], 95)   # the base is not changed
 
+    def test_shift_starts_from_the_floor(self):
+        # a stored value below the floor (1) is read by the engine as 5, so +3 points must give 20 (as the pilot expects)
+        b = base(); b['teams'][0]['players'][0]['attributes'][ID1] = 1; c = config(); c['sign'][0] = 1
+        s, shifts = S.apply_config(b, 0, XI, c, [('A', ID1)])
+        self.assertEqual(s['teams'][0]['players'][0]['attributes'][ID1], 20); self.assertEqual(shifts[0], 3.0)
+
     def test_gk_only_and_outfield(self):
         s, shifts = S.apply_config(base(), 0, XI, config(sign=-1), [('Reflexes', REFLEXES)])
         self.assertEqual(s['teams'][0]['players'][0]['attributes'][REFLEXES], 35)
@@ -148,6 +154,81 @@ class Positions(unittest.TestCase):
         msgs = S.dump_mismatches(cfg, XI, applied, natural, 0, [('A', ID1)], SLOTS); self.assertEqual(len(msgs), 1); self.assertIn('slot 3', msgs[0])
 
 
+def full_config(**edits):
+    """A configuration with every factor drawn by --positions --others --jadedness, all at their baseline, then edits
+    (key=(list name, starter index, value)), e.g. full_config(a=('oth', 3, 10))."""
+    c = config(); c['pos'] = [20] * 11; c['oth'] = [20] * 11; c['jade'] = [0] * 11
+    for kind, j, v in edits.values(): c[kind][j] = v
+    return c
+
+
+def base_with_profiles():
+    b = base()
+    for t in b['teams']:
+        for k, p in enumerate(t['players']):
+            p['native_profile']['fatigue_raw'] = 65036 if k % 2 else 250   # saved values: -500 and 250
+            p['attributes'][:15] = [12, 1, 20, 16, 6, 14, 9, 18, 3, 11, 13, 7, 19, 4, 8]   # varied position ratings
+    return b
+
+
+class OthersAndJadedness(unittest.TestCase):
+    def test_draw_others_and_jadedness_frequencies(self):
+        rng = random.Random(4); oth, jade = [], []
+        for _ in range(20000):
+            d = S.draw(rng, positions=True, others=True, jadedness=True); oth += d['oth']; jade += d['jade']
+        share = lambda xs, v: xs.count(v) / len(xs)
+        self.assertAlmostEqual(share(oth, 20), 0.5, delta=0.01); self.assertAlmostEqual(share(jade, 0), 0.5, delta=0.01)
+        for v in S.OTHERS: self.assertAlmostEqual(share(oth, v), 0.5 / len(S.OTHERS), delta=0.008)
+        for v in S.JADED: self.assertAlmostEqual(share(jade, v), 0.5 / len(S.JADED), delta=0.006)
+        self.assertEqual(set(oth), {20, *S.OTHERS}); self.assertEqual(set(jade), {0, *S.JADED})
+
+    def test_new_factors_leave_earlier_draws_unchanged(self):
+        old = S.draw(random.Random(5), positions=True); new = S.draw(random.Random(5), positions=True, others=True, jadedness=True)
+        self.assertEqual({k: new[k] for k in old}, old)
+        self.assertEqual(S.draw(random.Random(6)), S.draw(random.Random(6), others=False, jadedness=False))
+
+    def test_others_capped_never_raised_slots_kept(self):
+        c = full_config(a=('oth', 6, 10), b=('pos', 6, 15), g=('oth', 0, 5))
+        s, _ = S.apply_config(base_with_profiles(), 0, XI, c, [('A', ID1)], SLOTS); p = s['teams'][0]['players']
+        want = [min(v, 10) for v in [12, 1, 20, 16, 6, 14, 9, 18, 3, 11, 13, 7, 19, 4, 8]]; want[5] = want[7] = 15   # slots 5 and 7: the drawn rating
+        self.assertEqual(p[6]['attributes'][:15], want)
+        self.assertEqual(p[5]['attributes'][:15], [12, 1, 20, 16, 6, 20, 9, 18, 3, 11, 13, 7, 19, 4, 8])   # no cap drawn: as saved, slot natural
+        self.assertEqual(p[0]['attributes'][:15], [12, 1, 20, 16, 6, 14, 9, 18, 3, 11, 13, 7, 19, 4, 8])   # the goalkeeper is never capped
+        self.assertEqual(p[15]['attributes'][:15], [12, 1, 20, 16, 6, 14, 9, 18, 3, 11, 13, 7, 19, 4, 8])  # substitutes unchanged
+
+    def test_jadedness_written_and_substitutes_rested(self):
+        c = full_config(a=('jade', 3, 850), g=('jade', 0, 1000))
+        s, _ = S.apply_config(base_with_profiles(), 0, XI, c, [('A', ID1)], SLOTS); p = s['teams'][0]['players']
+        self.assertEqual((p[3]['native_profile']['fatigue_raw'], p[0]['native_profile']['fatigue_raw']), (850, 1000))
+        self.assertEqual(p[4]['native_profile']['fatigue_raw'], 0)       # a starter at the baseline: 0, not the saved -500
+        self.assertEqual(p[15]['native_profile']['fatigue_raw'], 0)      # substitutes at 0 (no cost), like their 100% condition
+        self.assertEqual(s['teams'][1]['players'][3]['native_profile']['fatigue_raw'], 65036)   # the opponent as saved
+
+    def test_without_the_new_factors_nothing_new_is_written(self):
+        b = base_with_profiles(); s, _ = S.apply_config(b, 0, XI, pos_config(j6=15), [('A', ID1)], SLOTS); p = s['teams'][0]['players']
+        self.assertEqual(p[3]['native_profile']['fatigue_raw'], 65036); self.assertEqual(p[6]['attributes'][2], 20)
+
+    def test_cap_drop(self):
+        b = base_with_profiles(); c = full_config(a=('oth', 6, 10))
+        s, _ = S.apply_config(b, 0, XI, c, [('A', ID1)], SLOTS)
+        drop = S.cap_drop(b['teams'][0], s['teams'][0], XI, SLOTS)
+        others = [v for r, v in enumerate([12, 1, 20, 16, 6, 14, 9, 18, 3, 11, 13, 7, 19, 4, 8]) if r not in (5, 7)]
+        self.assertAlmostEqual(drop[6], sum(max(0, v - 10) for v in others) / len(others)); self.assertEqual(drop[5], 0.0)
+
+    def test_dump_mismatches_checks_caps_and_jadedness(self):
+        def jdump(b):
+            d = dump(b)
+            for t, td in zip(b['teams'], d['teams']):
+                for p, pd in zip(t['players'], td['players']): pd['profile'][18] = p['native_profile']['fatigue_raw']
+            return d
+        b = base_with_profiles(); cfg = full_config(a=('oth', 6, 5), b=('jade', 2, 700), c=('pos', 2, 13))
+        natural = jdump(b); applied = jdump(S.apply_config(b, 0, XI, cfg, [('A', ID1)], SLOTS)[0])
+        self.assertEqual(S.dump_mismatches(cfg, XI, applied, natural, 0, [('A', ID1)], SLOTS), [])
+        applied['teams'][0]['players'][6]['attributes'][2] = 20; applied['teams'][0]['players'][15]['profile'][18] = 65036
+        msgs = S.dump_mismatches(cfg, XI, applied, natural, 0, [('A', ID1)], SLOTS)
+        self.assertEqual(len(msgs), 2); self.assertTrue(any('slot 6' in m for m in msgs)); self.assertTrue(any('substitute 15' in m for m in msgs))
+
+
 try:
     import numpy
     HAVE_NUMPY = True
@@ -155,18 +236,22 @@ except ImportError: HAVE_NUMPY = False
 MEASURES = ('xPts', 'Pts', 'xGD', 'GD', 'GA', 'xGA', 'GF', 'xGF')
 
 
-def synthetic_rows(n, seed=5, matches=5, positions=False):
+def synthetic_rows(n, seed=5, matches=5, positions=False, others=False, jadedness=False):
     """Rows as load_rows returns them, with known effects: -0.07 per outfield starter at condition 80, -0.10 per one
     at sharpness 50, +0.02 per in-game point of outfield attribute shift, a constant per match, noise sd 1; with
-    positions, -0.15 per outfield starter at position rating 8."""
+    positions, -0.15 per outfield starter at position rating 8; with others, -0.12 per outfield starter with every other
+    position capped at 5 and a further -0.20 if his slot rating is also 10 or lower; with jadedness, -0.09 per
+    outfield starter at 850."""
     rng = random.Random(seed); const = [rng.gauss(0, 0.5) for _ in range(matches)]; rows = []
     for c in range(n):
-        d = S.draw(rng, positions=positions); shift = [3.0 * s for s in d['sign']]; out = range(1, 11)
+        d = S.draw(rng, positions=positions, others=others, jadedness=jadedness); shift = [3.0 * s for s in d['sign']]; out = range(1, 11)
         y = (-0.07 * sum(d['cond'][j] == 80 for j in out) - 0.10 * sum(d['sharp'][j] == 50 for j in out)
              + 0.02 * sum(shift[j] for j in out) + const[c % matches] + rng.gauss(0, 1))
         if positions: y -= 0.15 * sum(d['pos'][j] == 8 for j in out)
+        if others: y -= sum(0.12 + (0.20 if d['pos'][j] <= 10 else 0) for j in out if d['oth'][j] == 5)
+        if jadedness: y -= 0.09 * sum(d['jade'][j] == 850 for j in out)
         rows.append({'c': c, 'k': c % matches, **d, 'shift': shift, 'groups': GROUPS, 'm': {k: y for k in MEASURES}, 'minutes': [90.0] * 11})
-    return rows, {'matches': [{'xi': XI, 'side': 0} for _ in range(matches)], 'positions': positions}
+    return rows, {'matches': [{'xi': XI, 'side': 0} for _ in range(matches)], 'positions': positions, 'others': others, 'jadedness': jadedness}
 
 
 @unittest.skipUnless(HAVE_NUMPY, 'numpy not installed')
@@ -189,6 +274,23 @@ class Analysis(unittest.TestCase):
         self.assertEqual(len(S.matrix(rows, meta, True)[1]), 76 + 6 * len(S.POSITION))
         r = rows[7]; self.assertEqual(Z[7, names.index('pos10|OUT')], sum(r['pos'][j] == 10 for j in range(1, 11)))
         self.assertNotIn('pos10|GK', names)
+
+    def test_fit_recovers_others_and_jadedness(self):
+        rows, meta = synthetic_rows(12000, positions=True, others=True, jadedness=True); f = S.fit(rows, meta, 'xPts', False)
+        coef = lambda name: (f['b'][f['names'].index(name)], f['se'][f['names'].index(name)])
+        for name, true in (('oth5|OUT', -0.12), ('oth5×lowslot|OUT', -0.20), ('oth15|OUT', 0.0), ('jade850|OUT', -0.09),
+                           ('jade400|OUT', 0.0), ('pos8|OUT', -0.15), ('cond80|OUT', -0.07)):
+            b, se = coef(name); self.assertLess(abs(b - true), 4 * se, name)
+
+    def test_matrix_columns_with_others_and_jadedness(self):
+        rows, meta = synthetic_rows(50, positions=True, others=True, jadedness=True)
+        Z, names = S.matrix(rows, meta, False)
+        self.assertEqual(Z.shape, (50, 36 + 2 * len(S.POSITION) + 3 * len(S.OTHERS) + 3 * len(S.JADED)))
+        self.assertEqual(len(S.matrix(rows, meta, True)[1]), 76 + 6 * len(S.POSITION) + 7 * len(S.OTHERS) + 7 * len(S.JADED))
+        r = rows[7]; out = range(1, 11)
+        self.assertEqual(Z[7, names.index('oth10|OUT')], sum(r['oth'][j] == 10 for j in out))
+        self.assertEqual(Z[7, names.index('oth10×lowslot|OUT')], sum(r['oth'][j] == 10 and r['pos'][j] <= 10 for j in out))
+        self.assertEqual(Z[7, names.index('jade700|GK')], int(r['jade'][0] == 700)); self.assertNotIn('oth10|GK', names)
 
     def test_fit_skips_missing_configs(self):
         rows, meta = synthetic_rows(3000); rows = [r for r in rows if r['c'] % 3]
@@ -223,12 +325,12 @@ class Analysis(unittest.TestCase):
         self.assertEqual(S.starter_minutes(r, 0, XI), [94.0] * 4 + [63.0] + [94.0] * 6)
 
 
-def write_study(folder, n, seed=9, matches=5, positions=False):
+def write_study(folder, n, seed=9, matches=5, positions=False, others=False, jadedness=False):
     """A study folder with synthetic design.json, meta.json and results.jsonl in the runner's format."""
     import json
     rng = random.Random(seed); configs, lines = [], []
     for c in range(n):
-        d = S.draw(rng, positions=positions); k = c % matches; configs.append({'c': c, 'k': k, 'seed': c // matches + 1, **d, 'shift': [3.0 * s for s in d['sign']]})
+        d = S.draw(rng, positions=positions, others=others, jadedness=jadedness); k = c % matches; configs.append({'c': c, 'k': k, 'seed': c // matches + 1, **d, 'shift': [3.0 * s for s in d['sign']]})
         xg = [round(rng.uniform(0.3, 2.5), 4) for _ in range(2)]
         lines.append({'exp': 'P', 'cond': f'P|{c}|{k}', 'seed': c // matches + 1, 'score': [rng.randint(0, 3), rng.randint(0, 3)], 'xg': xg,
                       'subs': [[0, 70.0, 9, 12, 9]], 'end': 94.0})
@@ -236,7 +338,8 @@ def write_study(folder, n, seed=9, matches=5, positions=False):
            'competition': 'Sky_Bet_League_Two', 'xi': XI} for k in range(matches)]
     (folder / 'design.json').write_text(json.dumps({'configs': configs}))
     (folder / 'meta.json').write_text(json.dumps({'title': 'Study 31', 'team': 'Any', 'matches': ms, 'fixtures': matches, 'configs': n,
-                                                   'pilot': n, 'control_seeds': 20, 'fields': [], 'problems': [], 'positions': positions}))
+                                                   'pilot': n, 'control_seeds': 20, 'fields': [], 'problems': [], 'positions': positions,
+                                                   'others': others, 'jadedness': jadedness}))
     (folder / 'results.jsonl').write_text(''.join(json.dumps(l) + '\n' for l in lines))
 
 
@@ -255,6 +358,14 @@ class Report(unittest.TestCase):
         out = Path(tempfile.mkdtemp()); write_study(out, 400, positions=True)
         S.report(argparse.Namespace(out=str(out), season_games=46)); text = (out / 'report.md').read_text()
         self.assertIn('Position familiarity curve', text); self.assertIn('| 8 |', text); self.assertNotIn('nan', text.lower())
+        self.assertNotIn('Positions around the slot', text); self.assertNotIn('Jadedness', text)
+
+    def test_report_others_and_jadedness_sections(self):
+        out = Path(tempfile.mkdtemp()); write_study(out, 600, positions=True, others=True, jadedness=True)
+        S.report(argparse.Namespace(out=str(out), season_games=46)); text = (out / 'report.md').read_text()
+        for h in ('Positions around the slot', 'Jadedness, one player', '| 850 |', 'jadedness 1000'):
+            self.assertIn(h, text)
+        self.assertNotIn('nan', text.lower())
 
 
 class Level(unittest.TestCase):
