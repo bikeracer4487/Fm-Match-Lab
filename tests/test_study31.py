@@ -184,27 +184,19 @@ class OthersAndJadedness(unittest.TestCase):
 
     def test_new_factors_leave_earlier_draws_unchanged(self):
         old = S.draw(random.Random(5), positions=True); new = S.draw(random.Random(5), positions=True, others=True, jadedness=True)
-        old['sharp'] = [100 if jd else v for v, jd in zip(old['sharp'], new['jade'])]   # a jaded starter's sharpness is not drawn
         self.assertEqual({k: new[k] for k in old}, old)
+        self.assertEqual(S.draw(random.Random(6)), S.draw(random.Random(6), others=False, jadedness=False))
 
-    def test_jaded_starters_have_no_sharpness_level(self):
-        # The engine lowers a jaded player's sharpness at kick-off (about 1 point per 20 jadedness above ~390), so a
-        # written sharpness fails the host's readback: a jaded starter keeps his saved sharpness (level 100 = not written).
+    def test_jaded_starters_sharpness_drawn_and_written(self):
+        # The lineup app's design (jadedness and sharpness together): a jaded starter's sharpness is drawn like everyone
+        # else's and written; the engine then lowers it at kick-off (Part 1), which the host logs and accepts.
         rng = random.Random(7); seen = set()
         for _ in range(3000):
-            d = S.draw(rng, jadedness=True)
-            for v, jd in zip(d['sharp'], d['jade']):
-                if jd: self.assertEqual(v, 100)
-                else: seen.add(v)
+            d = S.draw(rng, jadedness=True); seen |= {v for v, jd in zip(d['sharp'], d['jade']) if jd}
         self.assertEqual(seen, {100, *S.SHARPNESS})
-
-    def test_jaded_starters_sharpness_left_as_saved(self):
-        c = full_config(a=('jade', 3, 850)); c['sharp'] = [60] * 11; c['sharp'][3] = 100
+        c = full_config(a=('jade', 3, 850)); c['sharp'] = [60] * 11
         s, _ = S.apply_config(base_with_profiles(), 0, XI, c, [('A', ID1)], SLOTS); p = s['teams'][0]['players']
-        self.assertEqual((p[3]['native_profile']['sharpness'], p[3]['native_profile']['sharpness_secondary']), (7565, 7565))
-        self.assertEqual(p[3]['native_profile']['condition'], 10000)
-        self.assertEqual((p[4]['native_profile']['sharpness'], p[4]['native_profile']['sharpness_secondary']), (6000, 6000))
-        self.assertEqual(S.draw(random.Random(6)), S.draw(random.Random(6), others=False, jadedness=False))
+        self.assertEqual((p[3]['native_profile']['sharpness'], p[3]['native_profile']['sharpness_secondary']), (6000, 6000))
 
     def test_others_capped_never_raised_slots_kept(self):
         c = full_config(a=('oth', 6, 10), b=('pos', 6, 15), g=('oth', 0, 5))

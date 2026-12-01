@@ -63,9 +63,7 @@ def draw(rng, n=11, positions=False, others=False, jadedness=False):
          'sign': [rng.choice((-1, 0, 0, 1)) for _ in range(n)]}
     if positions: d['pos'] = [20 if rng.random() < 0.5 else rng.choice(POSITION) for _ in range(n)]
     if others: d['oth'] = [20 if rng.random() < 0.5 else rng.choice(OTHERS) for _ in range(n)]
-    if jadedness:   # the engine lowers a jaded player's sharpness at kick-off, so his saved sharpness stays (level 100)
-        d['jade'] = [0 if rng.random() < 0.5 else rng.choice(JADED) for _ in range(n)]
-        d['sharp'] = [100 if jd else v for v, jd in zip(d['sharp'], d['jade'])]
+    if jadedness: d['jade'] = [0 if rng.random() < 0.5 else rng.choice(JADED) for _ in range(n)]
     return d
 
 
@@ -112,9 +110,7 @@ def apply_config(base, side, xi, cfg, fields, slots=None):
     shifts = []
     for j, (i, g) in enumerate(xi):
         p = t['players'][i]; c, sh = cfg['cond'][j] * 100, cfg['sharp'][j] * 100
-        p['native_profile'].update(condition=c)
-        if not ('jade' in cfg and cfg['jade'][j]):   # a jaded starter's sharpness as saved: the engine lowers it at kick-off
-            p['native_profile'].update(sharpness=sh, sharpness_secondary=sh)
+        p['native_profile'].update(condition=c, sharpness=sh, sharpness_secondary=sh)   # a jaded one's is lowered at kick-off
         if 'jade' in cfg: p['native_profile']['fatigue_raw'] = cfg['jade'][j]
         used = [a for label, a in fields if g == 'GK' or label not in GK_ONLY]; total = 0
         for a in used:
@@ -322,7 +318,6 @@ def dump_mismatches(cfg, xi, dumped, natural, side, fields, slots=None):
             if slots and 'pos' in cfg and g != 'GK':
                 for r in set(slots[j]): want[r] = cfg['pos'][j]
             if 'jade' in cfg: prof[18] = cfg['jade'][j]
-            if 'jade' in cfg and cfg['jade'][j]: del prof[16], prof[17]   # left as saved (the host reads it back after kick-off)
         else:
             who = f'substitute {i}'; prof = {15: 10000, 16: 10000, 17: 10000, **({18: 0} if 'jade' in cfg else {})}
         msgs += [f'{who}: {PROFILE[k]} {got["profile"][k]}, expected {v}' for k, v in prof.items() if got['profile'][k] != v]
@@ -367,6 +362,18 @@ def pilot(a):
         got = host_dump(m['path'], out / 'bins' / f"{cfg['c']}.bin", d / f"{cfg['c']}.json")
         bad += [f"configuration {cfg['c']}: {x}" for x in dump_mismatches(cfg, m['xi'], got, natural, m['side'], fields, m.get('slots'))]
     print(f'Input check (3 configurations): {len(bad)} mismatches'); [print('  ', x) for x in bad[:20]]
+    if meta.get('jadedness'):   # 1b. a jaded starter's sharpness after preparation is what Study 34 Part 1 measured
+        import study34_sharpness_drop as SD
+        kfit = json.loads((Path(a.kickoff_fit).resolve() / 'fit.json').read_text()); host = ROOT / 'private/engine/fm27_native/fm27_mac_host'
+        env, kd, kbad, n = SD.host_env(host), out / 'kickoff_logs', [], 0; kd.mkdir(exist_ok=True)
+        for cfg in [c for c in design if any(c['jade'])][:10]:
+            m = meta['matches'][cfg['k']]
+            status, events, lines = SD.prepare(host, m['path'], out / 'bins' / f"{cfg['c']}.bin", kd / f"{cfg['c']}.jsonl", env)
+            if status != 'ok': kbad.append(f"configuration {cfg['c']}: host {status} ({[l[:120] for l in lines if 'mismatch' in l or 'host_exit' in l]})"); continue
+            n += sum(1 for x in cfg['jade'] if x)
+            kbad += [f"configuration {cfg['c']}: {x}" for x in SD.kickoff_mismatches(cfg, m['xi'], m['side'], events, kfit)]
+        print(f'Kick-off check (10 configurations, {n} jaded starters): {len(kbad)} mismatches'); [print('  ', x) for x in kbad[:20]]
+        bad += kbad
     jobs = json.loads((out / 'jobs_all.json').read_text())   # 2. play the pilot and the unchanged controls
     (out / 'jobs.json').write_text(json.dumps([j for j in jobs if j[1].startswith('C|') or int(j[1].split('|')[1]) < meta['pilot']]))
     try: overnight.run(out, a.workers)
@@ -497,6 +504,7 @@ def main():
     b.add_argument('--jadedness', action='store_true', help="also draw each starter's jadedness (0 or one of JADED); substitutes at 0")
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)
+    pl.add_argument('--kickoff-fit', default=str(ROOT / 'runs/study34-part1'), help="with --jadedness: Study 34 Part 1's folder (fit.json)")
     r = sub.add_parser('run'); r.add_argument('out'); r.add_argument('--workers', type=int, default=6)
     t = sub.add_parser('report'); t.add_argument('out'); t.add_argument('--season-games', type=int, default=46)
     a = p.parse_args(); {'build': build, 'pilot': pilot, 'run': run, 'report': report}[a.cmd](a)
