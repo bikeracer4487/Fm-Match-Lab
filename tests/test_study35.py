@@ -133,6 +133,29 @@ class DesignD(unittest.TestCase):
         champ = [(0, 0), (4, 4), (3, 3), (3, 3), (2, 2), (7, 5), (7, 5), (11, 11), (9, 9), (12, 12), (12, 12)]
         q = S.find_pairs(champ); self.assertEqual(q['FB-W'], (4, 8)); self.assertEqual(q['MC-AM'], (5, 7))
 
+    def test_rule_weights(self):
+        nat = [1, 1] + [20] * 13
+        self.assertEqual(S.rule_weights(nat, (3, 3)), {})
+        r = list(nat); r[3] = 10; self.assertEqual(S.rule_weights(r, (3, 3)), {'slot10': 1.0})
+        r[3] = 12.5; w = S.rule_weights(r, (3, 3)); self.assertAlmostEqual(w['slot15'], 0.5); self.assertAlmostEqual(w['slot10'], 0.5)
+        r = list(nat); r[3] = 1
+        for q in (2, 4, 5): r[q] = 10   # next-to mean 10: low, so the interaction counts
+        self.assertEqual(S.rule_weights(r, (3, 3)), {'slot1': 1.0, 'next10': 1.0, 'slotlow×nextlow': 1.0})
+        r = list(nat); r[10] = 1; r[7] = 15.5   # split AMC/MC: ip at 1, oop between 20 and 10
+        w = S.rule_weights(r, (10, 7)); self.assertEqual(w['ip1'], 1.0); self.assertAlmostEqual(w['oop10'], 0.45)
+
+    def test_swap_prediction_weights(self):
+        fb = [1, 1, 20, 12, 1, 1, 1, 1, 1, 1, 1, 1, 1, 15, 1]    # a left back: natural DL, WBL 15
+        w = [1, 1, 1, 1, 1, 1, 20, 1, 1, 18, 1, 1, 1, 1, 1]      # a left winger: natural ML, AML 18
+        ratings = [None] * 11; ratings[4], ratings[9] = fb, w
+        pred = S.swap_weights(ratings, SLOTS, (4, 9))
+        before = {}
+        for k, v in list(S.rule_weights(fb, (2, 2)).items()) + list(S.rule_weights(w, (9, 9)).items()): before[k] = before.get(k, 0) - v
+        after = {}
+        for k, v in list(S.rule_weights(fb, (9, 9)).items()) + list(S.rule_weights(w, (2, 2)).items()): after[k] = after.get(k, 0) + v
+        want = {k: after.get(k, 0) + before.get(k, 0) for k in set(after) | set(before)}
+        self.assertEqual({k: round(v, 9) for k, v in pred.items() if abs(v) > 1e-12}, {k: round(v, 9) for k, v in want.items() if abs(v) > 1e-12})
+
     def test_swap_exchanges_lineup_places(self):
         b = base(); s = S.swap(b, 0, (4, 9))
         self.assertEqual(s['teams'][0]['lineup'][4], 9); self.assertEqual(s['teams'][0]['lineup'][9], 4)
@@ -201,6 +224,31 @@ class ReportA(unittest.TestCase):
                   'A typical natural', 'Specialist', 'Minutes', 'factor'):
             self.assertIn(h, text)
         self.assertNotIn('nan', text.lower()); self.assertNotIn('Home0', text)
+
+
+@unittest.skipUnless(HAVE_NUMPY, 'numpy not installed')
+class ReportD(unittest.TestCase):
+    def test_measured_against_predicted(self):
+        out, rule = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()); rng = random.Random(8); lines = []
+        ratings = [[1, 1] + [rng.choice((1, 1, 10, 15, 20)) for _ in range(13)] for _ in range(11)]
+        for j, (ip, op) in enumerate(SLOTS): ratings[j][ip] = ratings[j][op] = 20
+        ms = [{'name': f'Home{k}_v_Away{k}_1', 'side': 0, 'competition': 'Sky_Bet_League_Two', 'xi': XI, 'slots': SLOTS,
+               'ratings': ratings, 'pairs': {n: list(p) for n, p in S.find_pairs(SLOTS).items()}} for k in range(2)]
+        for k in range(2):
+            for seed in range(1, 41):
+                for cond in [f'C|{k}'] + [f'D|{n}|{k}' for n in S.SWAPS]:
+                    lines.append({'cond': cond, 'seed': seed, 'score': [1, 1], 'xg': [rng.uniform(0.5, 2), rng.uniform(0.5, 2)],
+                                  'possession': [0.5, 0.5], 'passes': [400, 400], 'completed_passes': [320, 320]})
+        (out / 'results.jsonl').write_text(''.join(json.dumps(l) + '\n' for l in lines))
+        (out / 'meta.json').write_text(json.dumps({'title': 'Study 35 Part D', 'part': 'D', 'matches': ms, 'fixtures': 2}))
+        names = ['slot15', 'slot10', 'slot5', 'slot1', 'ip10', 'ip1', 'oop10', 'oop1', 'next10', 'next1', 'other10', 'other1',
+                 'slotlow×nextlow', 'slotlow×otherlow']
+        n = len(names); cov = [[0.0001 if i == j else 0.0 for j in range(n)] for i in range(n)]
+        (rule / 'analysis.json').write_text(json.dumps({'pooled': {'xPts': {'names': names, 'b': [-0.01 * (i + 1) for i in range(n)], 'cov': cov}}}))
+        S.report(argparse.Namespace(out=str(out), season_games=46, rule=str(rule))); text = (out / 'report.md').read_text()
+        self.assertIn('Predicted', text); self.assertNotIn('nan', text.lower()); self.assertNotIn('Home0', text)
+        for n_ in S.SWAPS: self.assertIn(f'| {n_} |', text)
+        self.assertEqual(text.count('| – |'), 0)
 
 
 if __name__ == '__main__':

@@ -185,6 +185,49 @@ def swap(base, side, pair):
     return s
 
 
+def interp(value, points):
+    """Weights on coefficient names for a rating between measured levels: points = [(rating, name)] from 20 (name None:
+    the baseline) down to the lowest level; straight lines between them."""
+    w = {}
+    for (hi, nh), (lo, nl) in zip(points, points[1:]):
+        if lo <= value <= hi:
+            x = (hi - value) / (hi - lo)
+            for name, v in ((nh, 1 - x), (nl, x)):
+                if name and v: w[name] = w.get(name, 0) + v
+            return w
+    return {points[-1][1]: 1.0} if value < points[-1][0] else {}
+
+
+def rule_weights(ratings, slot_ids):
+    """Part A's rule for one outfield starter with these fifteen position ratings in this slot, as weights on Part A's
+    coefficients (their weighted sum is his cost against natural everywhere): the slot rating (or each of the two for a
+    split slot) and the means of his next-to and other ratings, each between the measured levels; the interaction when
+    a low slot rating comes with a low next-to mean."""
+    ip, op = slot_ids; _, nxt, other = rating_groups(slot_ids); w = {}
+    def add(d):
+        for k, v in d.items(): w[k] = w.get(k, 0) + v
+    if ip != op:
+        for p, r in (('ip', ip), ('oop', op)): add(interp(ratings[r], [(20, None), (10, f'{p}10'), (1, f'{p}1')]))
+        low = min(ratings[ip], ratings[op]) <= LOW
+    else:
+        add(interp(ratings[ip], [(20, None)] + [(L, f'slot{L}') for L in SLOT_LEVELS])); low = ratings[ip] <= LOW
+    means = [sum(ratings[r] for r in ids) / len(ids) for ids in (nxt, other)]
+    for k, m in zip(('next', 'other'), means): add(interp(m, [(20, None), (10, f'{k}10'), (1, f'{k}1')]))
+    if low and means[0] <= LOW: add({'slotlow×nextlow': 1.0})
+    if low and means[1] <= LOW: add({'slotlow×otherlow': 1.0})
+    return w
+
+
+def swap_weights(ratings, slots, pair):
+    """The predicted change when the starters in lineup places pair exchange slots: each player's rule in the other's
+    slot minus his rule in his own (weights on Part A's coefficients)."""
+    a, b = pair; w = {}
+    for player, new, old in ((a, slots[b], slots[a]), (b, slots[a], slots[b])):
+        for k, v in rule_weights(ratings[player], new).items(): w[k] = w.get(k, 0) + v
+        for k, v in rule_weights(ratings[player], old).items(): w[k] = w.get(k, 0) - v
+    return w
+
+
 # ---- build ----
 def build(a):
     out = Path(a.out).resolve()
@@ -216,7 +259,7 @@ def build(a):
         jobs.append(['P', f'C|{k}', m['path'], str(f), {}, a.seeds if a.part == 'D' else S31.CONTROL_SEEDS])
     if a.part == 'D':
         for k, m in enumerate(matches):
-            m['pairs'] = find_pairs(m['slots'])
+            m['pairs'] = find_pairs(m['slots']); m['ratings'] = [bases[k]['teams'][m['side']]['players'][i]['attributes'][:15] for i, _ in m['xi']]
             for name, pair in m['pairs'].items():
                 s, _ = common(swap(bases[k], m['side'], pair), m['side'], m['xi'], [0] * len(m['xi']), fields)
                 f = bins / f'{name}_{k}.bin'; f.write_bytes(A.encode_scenario(A.validate_scenario(s)))
@@ -512,10 +555,22 @@ def report_d(out, meta, a):
             if (k, r['seed']) in base: diffs.setdefault(name, []).append(measures(r, meta['matches'][k]['side'])['xPts'] - base[(k, r['seed'])])
     L = header(meta, len(rows), 'Two starters exchange slots, each keeping his saved ratings; difference from the unchanged match on '
                'the same seed, per game.')
-    L += ['## The swaps', '', '| Swap | Measured, xPts (t) | Pairs |', '|---|---|---|']
+    fa = json.loads((Path(a.rule).resolve() / 'analysis.json').read_text())['pooled']['xPts'] if getattr(a, 'rule', None) else None
+    L += ['## The swaps', '', 'Predicted: Part A\'s rule applied to both players\' saved ratings, averaged over the matches played '
+          '(standard error from Part A\'s fit).' if fa else 'No prediction: give --rule with Part A\'s study folder.', '',
+          '| Swap | Measured, xPts (t) | Predicted, xPts (SE) | Difference (t) | Pairs |', '|---|---|---|---|---|']
     for name in SWAPS:
-        if name in diffs:
-            d = np.array(diffs[name]); L.append(f'| {name} | {d.mean():+.3f} ({d.mean() / (d.std(ddof=1) / math.sqrt(len(d))):+.1f}) | {len(d)} |')
+        if name not in diffs: continue
+        d = np.array(diffs[name]); mean, se = d.mean(), d.std(ddof=1) / math.sqrt(len(d)); pred = diff = '–'
+        if fa:
+            ks = [int(r['cond'].split('|')[2]) for r in rows if r['cond'].startswith(f'D|{name}|')]; w = {}
+            for k in ks:
+                m = meta['matches'][k]
+                for n_, v in swap_weights(m['ratings'], m['slots'], m['pairs'][name]).items(): w[n_] = w.get(n_, 0) + v / len(ks)
+            w = {n_: v for n_, v in w.items() if abs(v) > 1e-12 and n_ in fa['names']}
+            pv, ps = lin(fa, w) if w else (0.0, 0.0)
+            pred = f'{pv:+.3f} ({ps:.3f})'; diff = f'{mean - pv:+.3f} ({(mean - pv) / math.sqrt(se ** 2 + ps ** 2):+.1f})'
+        L.append(f'| {name} | {mean:+.3f} ({mean / se:+.1f}) | {pred} | {diff} | {len(d)} |')
     return '\n'.join(L) + '\n'
 
 
