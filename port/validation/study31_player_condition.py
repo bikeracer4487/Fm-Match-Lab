@@ -275,6 +275,67 @@ def pilot(a):
     print('PILOT', 'PASS' if ok else 'FAIL'); sys.exit(0 if ok else 1)
 
 
+def run(a):
+    import overnight
+    out = Path(a.out).resolve(); (out / 'jobs.json').write_text((out / 'jobs_all.json').read_text()); overnight.run(out, a.workers)
+
+
+# ---- report ----
+def report(a):
+    import numpy as np, league
+    from collections import Counter
+    from random_study import chi2_sf
+    out = Path(a.out).resolve(); meta = json.loads((out / 'meta.json').read_text()); rows = load_rows(out); G = a.season_games
+    if not rows: raise SystemExit('No results yet.')
+    f = {m: fit(rows, meta, m, False) for m in MEASURES}; fg = fit(rows, meta, 'xPts', True)
+    def get(fit_, name): i = fit_['names'].index(name); return fit_['b'][i], fit_['se'][i]
+    def cell(fit_, name, scale=1): b, se = get(fit_, name); return f'{b * scale:+.3f} ({b / se:+.1f})'
+    venues = Counter((m['competition'].replace('_', ' '), 'home' if m['side'] == 0 else 'away') for m in meta['matches'])
+    control = [league.xpts(r['xg'][meta['matches'][int(r['cond'][2:])]['side']], r['xg'][1 - meta['matches'][int(r['cond'][2:])]['side']])
+               for r in rows_of(out) if r['cond'].startswith('C|')]
+    L = [f"# {meta['title']}", '', f"{len(rows)} replays of {len(meta['matches'])} saved matches ({meta.get('fixtures', '?')} different fixtures: "
+         + ', '.join(f'{n} {c} {v}' for (c, v), n in sorted(venues.items())) + '), one random configuration each. '
+         + (f'Unchanged replays (all starters at 100%): {sum(control) / len(control):.2f} expected points per game ({len(control)} replays). ' if control else '')
+         + f'Costs are for ONE starter at that level against 100%, per game, t in brackets; per season = × {G} games. '
+         + 'A regression with a constant per saved match; the other starters are at random levels.', '']
+    for kind, levels, title in (('cond', CONDITION, 'Outfield condition curve'), ('sharp', SHARPNESS, 'Outfield sharpness curve')):
+        L += [f'## {title}', '', '| Level | Expected points | Per season | Points | xG difference |', '|---|---|---|---|---|']
+        L += [f"| {v}% | {cell(f['xPts'], f'{kind}{v}|OUT')} | {get(f['xPts'], f'{kind}{v}|OUT')[0] * G:+.2f} | {cell(f['Pts'], f'{kind}{v}|OUT')} | "
+              f"{cell(f['xGD'], f'{kind}{v}|OUT')} |" for v in levels] + ['']
+    L += ['## Goalkeeper', '', 'Shot-stopping changes goals more than expected goals (Studies 17b and 21), so goals against matter here.', '',
+          '| Level | Goals against | xG against | Expected points |', '|---|---|---|---|']
+    for kind, levels, word in (('cond', CONDITION, 'condition'), ('sharp', SHARPNESS, 'sharpness')):
+        L += [f"| {word} {v}% | {cell(f['GA'], f'{kind}{v}|GK')} | {cell(f['xGA'], f'{kind}{v}|GK')} | {cell(f['xPts'], f'{kind}{v}|GK')} |" for v in levels]
+    L += ['', '## Attribute value', '', 'Every attribute one in-game point higher, for one starter of that position.', '',
+          '| Position | Expected points | Per season | xG difference |', '|---|---|---|---|']
+    L += [f"| {g} | {cell(f['xPts'], f'attr|{g}')} | {get(f['xPts'], f'attr|{g}')[0] * G:+.2f} | {cell(f['xGD'], f'attr|{g}')} |" for g in GROUPS]
+    idx = [i for i, n in enumerate(f['xPts']['names']) if n.startswith('attr×')]
+    b = np.array(f['xPts']['b'])[idx]; C = np.array(f['xPts']['cov'])[np.ix_(idx, idx)]; w = float(b @ np.linalg.solve(C, b))
+    L += ['', '## Does the cost grow with quality?', '', 'Extra cost per in-game point of attribute for an outfield starter at that level, in '
+          'expected points. Negative: a better player loses more when tired or unsharp (what a factor multiplying the rating assumes); '
+          'zero: the cost is the same for every player.', '', '| Level | Condition | Sharpness |', '|---|---|---|']
+    for vc, vs in zip(CONDITION, SHARPNESS): L.append(f"| {vc}% / {vs}% | {cell(f['xPts'], f'attr×cond{vc}|OUT')} | {cell(f['xPts'], f'attr×sharp{vs}|OUT')} |")
+    L += ['', f'All ten together: chi-square {w:.1f} on 10 df, p {chi2_sf(w, 10):.3f}.', '', '## Per-position curves', '']
+    flagged = [(g, kind, v, t) for kind, levels in (('cond', CONDITION), ('sharp', SHARPNESS)) for v in levels
+               for g, t in differs(fg, f'{kind}{v}').items() if abs(t) >= 3]
+    L += [f"- {g} at {'condition' if kind == 'cond' else 'sharpness'} {v}%: {cell(fg, f'{kind}{v}|{g}')} expected points, differs from the pooled "
+          f'outfield curve with t {t:+.1f}' for g, kind, v, t in flagged] or ['No position differs from the pooled curve at |t| ≥ 3.']
+    mins = minutes_by_level(rows); lv = sorted(set(mins['cond']) | set(mins['sharp']), reverse=True)
+    fm = lambda d, v: f'{d[v][0]:.1f} ({d[v][1]})' if v in d else ''
+    L += ['', '## Minutes', '', 'Mean minutes played by outfield starters at each level (the other factor at 100%); fewer minutes at low '
+          'levels means the assistant substitutes them sooner, which hides part of the cost.', '', '| Level | Condition | Sharpness |', '|---|---|---|']
+    L += [f"| {v}% | {fm(mins['cond'], v)} | {fm(mins['sharp'], v)} |" for v in lv]
+    L += ['', '## For Part B', '', "Eleven times one player's cost (ten outfield players and the goalkeeper), to compare with the whole squad "
+          'measured directly by `scripts/study.py` (`start:condition=…`, `start:sharpness=…`).', '', '| Whole squad at | Points per game | xG difference | Expected points |', '|---|---|---|---|']
+    def eleven(fit_, name):
+        i, j = fit_['names'].index(f'{name}|OUT'), fit_['names'].index(f'{name}|GK'); C = np.array(fit_['cov'])
+        v = 10 * fit_['b'][i] + fit_['b'][j]; se = math.sqrt(100 * C[i, i] + C[j, j] + 20 * C[i, j]); return f'{v:+.3f} ({v / se:+.1f})'
+    L += [f"| {word} {v}% | {eleven(f['Pts'], f'{kind}{v}')} | {eleven(f['xGD'], f'{kind}{v}')} | {eleven(f['xPts'], f'{kind}{v}')} |"
+          for kind, v, word in (('cond', 90, 'condition'), ('cond', 80, 'condition'), ('sharp', 75, 'sharpness'), ('sharp', 50, 'sharpness'))]
+    (out / 'analysis.json').write_text(json.dumps({'pooled': f, 'per_group_xPts': fg, 'minutes': mins}))
+    text = '\n'.join(L) + '\n'; (out / 'report.md').write_text(text); print(text)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -282,7 +343,9 @@ def main():
     b.add_argument('--exclude', action='append', default=[], help='leave out matches whose path contains this text (repeatable)')
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000); b.add_argument('--seed', type=int, default=31)
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)
-    a = p.parse_args(); {'build': build, 'pilot': pilot}[a.cmd](a)
+    r = sub.add_parser('run'); r.add_argument('out'); r.add_argument('--workers', type=int, default=6)
+    t = sub.add_parser('report'); t.add_argument('out'); t.add_argument('--season-games', type=int, default=46)
+    a = p.parse_args(); {'build': build, 'pilot': pilot, 'run': run, 'report': report}[a.cmd](a)
 
 
 if __name__ == '__main__':

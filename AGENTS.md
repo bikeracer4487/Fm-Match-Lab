@@ -124,6 +124,7 @@ index (`README.md`); follow their layout and add new studies to the index.
 | `port/validation/random_study.py` | attribute values by position from random configurations (every attribute of every starter ±5 in every match) |
 | `port/validation/study24_areas.py`, `study24b_random_areas.py` | Study 24: familiarity areas one at a time, then at random levels (24b), and the attributes behind each area |
 | `port/validation/pooled_attributes.py`, `random_curvature.py` | Study 13b's model against every earlier condition, substitutes' minutes, pooled estimates (`pool`); curvature and within-player combinations from the random matches |
+| `port/validation/study31_player_condition.py` | Study 31: one player's condition and sharpness at random levels on your saved matches (build, pilot, run, report) |
 | `scripts/backup_results.py` | compressed, versioned copy of every study's results (default ~/Dropbox); run after each study, never deletes |
 | `src/reference_squads.json`, `scripts/reference_squads.py` | synthetic reference squads and their generator (calibration stays in `private/reference/`) |
 | `port/mac_host/` | the engine host (C++), built by `scripts/build_native_mac.py` |

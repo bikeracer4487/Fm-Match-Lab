@@ -169,6 +169,34 @@ class Analysis(unittest.TestCase):
         self.assertEqual(S.starter_minutes(r, 0, XI), [94.0] * 4 + [63.0] + [94.0] * 6)
 
 
+def write_study(folder, n, seed=9, matches=5):
+    """A study folder with synthetic design.json, meta.json and results.jsonl in the runner's format."""
+    import json
+    rng = random.Random(seed); configs, lines = [], []
+    for c in range(n):
+        d = S.draw(rng); k = c % matches; configs.append({'c': c, 'k': k, 'seed': c // matches + 1, **d, 'shift': [3.0 * s for s in d['sign']]})
+        xg = [round(rng.uniform(0.3, 2.5), 4) for _ in range(2)]
+        lines.append({'exp': 'P', 'cond': f'P|{c}|{k}', 'seed': c // matches + 1, 'score': [rng.randint(0, 3), rng.randint(0, 3)], 'xg': xg,
+                      'subs': [[0, 70.0, 9, 12, 9]], 'end': 94.0})
+    ms = [{'name': f'Home{k}_v_Away{k}_1', 'path': f'/x/Sky_Bet_League_Two/Home{k}_v_Away{k}_1_VER_fm.pkm', 'side': k % 2,
+           'competition': 'Sky_Bet_League_Two', 'xi': XI} for k in range(matches)]
+    (folder / 'design.json').write_text(json.dumps({'configs': configs}))
+    (folder / 'meta.json').write_text(json.dumps({'title': 'Study 31', 'team': 'Any', 'matches': ms, 'fixtures': matches, 'configs': n,
+                                                   'pilot': n, 'control_seeds': 20, 'fields': [], 'problems': []}))
+    (folder / 'results.jsonl').write_text(''.join(json.dumps(l) + '\n' for l in lines))
+
+
+@unittest.skipUnless(HAVE_NUMPY, 'numpy not installed')
+class Report(unittest.TestCase):
+    def test_report_sections(self):
+        out = Path(tempfile.mkdtemp()); write_study(out, 300)
+        S.report(argparse.Namespace(out=str(out), season_games=46)); text = (out / 'report.md').read_text()
+        for h in ('Outfield condition curve', 'Outfield sharpness curve', 'Goalkeeper', 'Attribute value', 'Does the cost grow with quality?',
+                  'Per-position curves', 'Minutes', 'For Part B'):
+            self.assertIn(h, text)
+        self.assertNotIn('nan', text.lower()); self.assertNotIn('Home0', text)   # no team names from the save
+
+
 class Build(unittest.TestCase):
     def test_build_refuses_existing_results(self):
         out = Path(tempfile.mkdtemp()); (out / 'results.jsonl').write_text('{}\n')
