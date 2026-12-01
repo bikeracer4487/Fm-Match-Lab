@@ -134,6 +134,44 @@ class SavedPlayerInstructions(unittest.TestCase):
                         return
         self.skipTest('no restricted instruction to add in this sample')
 
+    def test_saved_instruction_rechecked_after_duty_change(self):
+        A = self.app; s = copy.deepcopy(A.DEFAULT); B = A.base_of(s)
+        duties = ('2097152', '4194304', '8388608', '33554432', '67108864', '17179869184')
+        for phase, cells in enumerate(s['teams'][0]['phases']):
+            for i, c in enumerate(cells):
+                for g in A.PIS.values():
+                    v = c['instructions'][str(g['id'])]
+                    if not v or g['phase'] != phase: continue
+                    for d in duties:
+                        if d != c['duty'] and A.cell_policy(0, phase, i, {**c, 'duty': d}, B)[v] != '0' and A.CATALOG['pi_policies'].get(f"{phase}:{c['position']}:{c['role']}:{int(d)}"):
+                            c['duty'] = d
+                            with self.assertRaises(ValueError): A.validate_scenario(s)
+                            return
+        self.skipTest('no saved instruction that another duty restricts in this sample')
+
+
+@unittest.skipUnless(__import__('shutil').which('node'), 'node not installed')
+class BrowserHarmonize(unittest.TestCase):
+    """The editor's own rule check (tactics_ui/advanced.js harmonizeCell, run under node with stub globals) keeps a
+    match's own instruction on its own cell, as the server does, and still clears it once the duty changes."""
+    def run_cell(self, duty):
+        import json, subprocess
+        src = (ROOT / 'src/tactics_ui/advanced.js').read_text(encoding='utf8')
+        fn = re.search(r'^function harmonizeCell\(.*?\n}\n', src, re.S | re.M).group(0)
+        own = {'position': 'DR', 'role': 'WB', 'duty': '4194304', 'instructions': {'5': 32}}
+        cell = {**own, 'duty': duty, 'instructions': {'5': 32}}
+        js = ('const catalog={player_instructions:[{id:5,phase:1}]};const defaults={teams:[{phases:[[null,%s]]}]};'
+              'const state={rules:"game",teams:[{phases:[[null,%s]]}]};const allowedRoles=()=>["WB"];const retainedSourceCell=()=>undefined;'
+              'const policyFor=()=>"0".repeat(43);const fallbackRole=()=>"WB";%s;const c=state.teams[0].phases[0][1];harmonizeCell(c,0,1,0);'
+              'console.log(JSON.stringify(c.instructions))') % (json.dumps(own), json.dumps(cell), fn)
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_own_instruction_kept(self):
+        self.assertEqual(self.run_cell('4194304'), {'5': 32})
+
+    def test_cleared_after_duty_change(self):
+        self.assertEqual(self.run_cell('2097152'), {'5': 0})
+
 
 @unittest.skipUnless(HAVE_PRIVATE, 'private inputs not prepared')
 class SetPieceStrategies(unittest.TestCase):
@@ -152,6 +190,12 @@ class SetPieceStrategies(unittest.TestCase):
         b = self.base()
         self.assertEqual(self.sp.normalize(copy.deepcopy(b), 0, 18, b)['routines']['7'][0]['strategy'], 3)
         self.assertEqual(self.sp.encode(self.sp.normalize(copy.deepcopy(b), 0, 18, b), 0, b), [])
+
+    def test_editing_next_to_saved_strategy_does_not_rewrite_it(self):
+        b = self.base(); v = copy.deepcopy(b); v['routines']['7'][0]['frequency'] = (b['routines']['7'][0]['frequency'] + 1) % 3
+        records = self.sp.encode(self.sp.normalize(v, 0, 18, b), 0, b)
+        self.assertTrue(any(r[0] == 41 and r[3] == 0 for r in records))               # the frequency is written
+        self.assertFalse(any(r[0] == 41 and r[3] == 1 for r in records), records)    # the saved strategy is not
 
     def test_edited_to_unoffered_strategy_rejected(self):
         b = copy.deepcopy(self.sp.DEFAULTS[0]); b['routines']['7'][0]['strategy'] = 0; v = self.base()

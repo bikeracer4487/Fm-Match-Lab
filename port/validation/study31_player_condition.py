@@ -325,8 +325,11 @@ def report(a):
     L += ['', '## Minutes', '', 'Mean minutes played by outfield starters at each level (the other factor at 100%); fewer minutes at low '
           'levels means the assistant substitutes them sooner, which hides part of the cost.', '', '| Level | Condition | Sharpness |', '|---|---|---|']
     L += [f"| {v}% | {fm(mins['cond'], v)} | {fm(mins['sharp'], v)} |" for v in lv]
-    L += ['', '## For Part B', '', "Eleven times one player's cost (ten outfield players and the goalkeeper), to compare with the whole squad "
-          'measured directly by `scripts/study.py` (`start:condition=…`, `start:sharpness=…`).', '', '| Whole squad at | Points per game | xG difference | Expected points |', '|---|---|---|---|']
+    L += ['', '## For Part B', '', "Eleven times one player's cost (ten outfield players and the goalkeeper), against all starters and "
+          'substitutes at 100% with the assistant managing. `scripts/study.py` `start:condition=…` / `start:sharpness=…` is not quite the '
+          'same comparison: it also changes the substitutes, and its reference is the saved match at its saved levels (usually a '
+          'little below 100%) with the saved in-match management. Expect its costs to be smaller by roughly the cost of the '
+          'saved levels; a like-for-like check needs a whole-squad condition against the 100% baseline.', '','| Whole squad at | Points per game | xG difference | Expected points |', '|---|---|---|---|']
     def eleven(fit_, name):
         i, j = fit_['names'].index(f'{name}|OUT'), fit_['names'].index(f'{name}|GK'); C = np.array(fit_['cov'])
         v = 10 * fit_['b'][i] + fit_['b'][j]; se = math.sqrt(100 * C[i, i] + C[j, j] + 20 * C[i, j]); return f'{v:+.3f} ({v / se:+.1f})'

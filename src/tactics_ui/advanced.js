@@ -10,7 +10,9 @@ function harmonizeCell(c,p,i,s,cells=state.teams[s].phases[p]){
  if(!retainedSourceCell(c,p,s)&&!allowed.includes(c.role)){const preferred=fallbackRole(c.position,p);c.role=allowed.includes(preferred)?preferred:allowed[0];c.duty='0'}
  const policy=policyFor(c,p,i,s);
  const retained=retainedSourceCell(c,p,s);
- for(const g of catalog.player_instructions){const value=c.instructions[g.id];if(value&&(g.phase!==p||policy[value]!=='0')&&retained?.instructions[g.id]!==value)c.instructions[g.id]=0}
+ // the match's own value on its own cell (same position, role and duty) stays, as on the server: never written back
+ const own=defaults.teams[s].phases[p][i],same=own&&['position','role','duty'].every(k=>own[k]===c[k]);
+ for(const g of catalog.player_instructions){const value=c.instructions[g.id];if(value&&(g.phase!==p||policy[value]!=='0')&&retained?.instructions[g.id]!==value&&!(same&&own.instructions[g.id]===value))c.instructions[g.id]=0}
 }
 function harmonizeAll(){state.teams.forEach((t,s)=>{t.phases.forEach((cells,p)=>cells.forEach((c,i)=>harmonizeCell(c,p,i,s)));if(teamConflict(t.instructions)&&JSON.stringify(t.native_source_plan?.value?.instructions)!==JSON.stringify(t.instructions))t.instructions[31]=catalog.team_instructions.find(g=>g.id===31).options.find(o=>o.native_bit===0).id})}
 function teamConflict(instructions){const bits=new Set(catalog.team_instructions.map(g=>g.options.find(o=>o.id===instructions[g.id]).native_bit));return catalog.team_conflicting_bits.some(([a,b])=>bits.has(a)&&bits.has(b))}

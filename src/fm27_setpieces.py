@@ -84,8 +84,9 @@ def encode(value,side,base=None):
    slot=kind*16+i
    records.append((41,side,slot,0,row['frequency']))
    records.append((47,side,slot,0,row.get('opaque_flags',0)))
-   if row['strategy']!=255:records.append((41,side,slot,1,row['strategy']))
-   if row['swing']!=255:records.append((41,side,slot,2,row['swing']))
+   saved=base['routines'][str(kind)][i]if i<len(base['routines'][str(kind)])else{}   # the routine object the host keeps in this slot
+   for b,k in ((1,'strategy'),(2,'swing')):
+    if row[k]!=255 and row[k]!=saved.get(k):records.append((41,side,slot,b,row[k]))   # unchanged: not written (27.1 saves values the host rejects)
    records.append((42,side,slot,0,0))
    for g in row['priority']:
     records.extend((43,side,slot,g,v)for v in row['groups'][g])

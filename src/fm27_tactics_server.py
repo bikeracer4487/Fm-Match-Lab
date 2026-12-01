@@ -326,7 +326,7 @@ def validate_scenario(data):
                     ncell['instructions'][str(g['id'])]=v
                     preserved=retained is not None and retained['instructions'].get(str(g['id']))==v
                     # the match's own value on its own cell: the game set it, and unchanged it is never written back
-                    preserved=preserved or (c['position']==original['position']and c['role']==original['role']and original['instructions'].get(str(g['id']))==v)
+                    preserved=preserved or (c['position']==original['position']and c['role']==original['role']and duty==original['duty']and original['instructions'].get(str(g['id']))==v)
                     if data['rules']=='game'and v and not preserved and (g['phase']!=phase or policy[v]!='0'):raise ValueError(f'{g["label"]} is restricted by the current role; use a role preset or change the role')
                 target=integer(c['target_player'],0,255,'marking target player')
                 if target!=255 and target>=len(DEFAULT['teams'][1-side]['players']):raise ValueError('Marked player does not exist')
