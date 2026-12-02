@@ -5,8 +5,8 @@ Study 35 Part D's saved matches, the squads as saved (not levelled), every playe
 sharpness and 0 jadedness, the assistant managing. Six swaps where the XI allows them; for each, three arms against the
 unchanged match on the same seeds:
   W  whole: the two exchange every attribute, the position ratings, the feet and the profile (personality, hidden
-     attributes, traits, height, weight, age, ability, reputation, morale, club cohesion), all but condition,
-     sharpness and jadedness, which are set for the whole team, and team cohesion, whose range the team sets. Exchanging lineup places does not move a player on the pitch
+     attributes, traits, height, weight, age, ability, reputation, morale), all but condition, sharpness and
+     jadedness, which are set for the whole team, and team and club cohesion, which belong to his place in the team. Exchanging lineup places does not move a player on the pitch
      (Study 35 Part D); exchanging what tells two players apart does.
   R  ratings only: the position ratings and the feet (Study 35 Part D's swap, on real squads).
   A  attributes only: everything W exchanges except the ratings and feet.
@@ -26,10 +26,13 @@ import study31_player_condition as S31, study35_position_neighbours as S35
 
 SWAPS = ('FB-W', 'CB-M', 'MC-AM', 'W-ST', 'CB-ST', 'FB-MC')
 FAR = ('CB-ST', 'FB-MC')
+CHECK_SEEDS = 160   # the goalkeeper-striker check swap, per match on 4 matches (+0.25 goals at 40 seeds was t 1.9)
 ARMS = {'W': 'Whole', 'R': 'Ratings only', 'A': 'Attributes only'}
 RATINGS = set(range(15)) | {39, 40}               # position ratings and feet
 FITNESS = {'condition', 'sharpness', 'sharpness_secondary', 'fatigue_raw'}
-STAYS = FITNESS | {'team_cohesion'}   # team cohesion's range is set by the team (the validator rejects some exchanges): it stays
+STAYS = FITNESS | {'team_cohesion', 'club_cohesion'}   # cohesion is the player's place in this team; team cohesion's range is set by
+# the team (the validator rejects some exchanges) and a saved club cohesion of 255 cannot be written (limit 100): both stay
+COHESION_FIELDS = (20, 21)   # their indices in the host's dumped profile
 PART_D = ROOT / 'runs/study35-partD'
 # Study 13b (docs/studies/13b-value-by-position-random.md): expected points per season (38 games) for +1 level in one
 # player of the position; the ten attributes above ±0.04 anywhere (the other 34 are within ±0.04 and counted as 0).
@@ -122,7 +125,7 @@ def build(a):
                 f.write_bytes(A.encode_scenario(v)); jobs.append(['P', f'{arm}|{name}|{k}', src['path'], str(f), {}, a.seeds])
         if 'check' in m:
             v = A.validate_scenario(full_fitness(exchange(b, side, m['check'], 'W'), side, xi)); f = bins / f'X_GK-ST_{k}.bin'
-            f.write_bytes(A.encode_scenario(v)); m['check_job'] = ['P', f'X|GK-ST|{k}', src['path'], str(f), {}, 40]
+            f.write_bytes(A.encode_scenario(v)); m['check_job'] = ['P', f'X|GK-ST|{k}', src['path'], str(f), {}, CHECK_SEEDS]
         matches.append(m); print(f"  match {k}: {', '.join(f'{n} {S35.CODE.get(slots[p][0])}-{S35.CODE.get(slots[q][0])}' for n, (p, q) in pairs.items())}")
     meta = {'title': 'Study 37: two real starters exchange slots (squads as saved)', 'matches': matches, 'seeds': a.seeds, 'full': a.full}
     (out / 'meta.json').write_text(json.dumps(meta)); (out / 'jobs_all.json').write_text(json.dumps(jobs)); (out / 'jobs.json').write_text(json.dumps(jobs))
@@ -138,7 +141,7 @@ def input_mismatches(arm, pair, xi, got, natural, side):
             moved = (i in RATINGS and arm in 'WR') or (i not in RATINGS and arm in 'WA')
             if g != (n_o if moved else n_me): msgs.append(f'{arm}: roster index {me} attribute {i} {g}, expected {n_o if moved else n_me}')
         for i, (g, n_o, n_me) in enumerate(zip(gp[me]['profile'], np_[other]['profile'], np_[me]['profile'])):
-            if i in (15, 16, 17, 18): continue
+            if i in (15, 16, 17, 18) + COHESION_FIELDS: continue
             if g != (n_o if arm in 'WA' else n_me): msgs.append(f'{arm}: roster index {me} profile field {i} {g}, expected {n_o if arm in "WA" else n_me}')
     return msgs
 
@@ -154,7 +157,7 @@ def pilot(a):
             if f.exists(): bad += input_mismatches(arm, pair, m['xi'], S31.host_dump(m['path'], f, d / f'{arm}_{name}_0.json'), natural, m['side'])
     print(f'Input check (match 0, every arm): {len(bad)} mismatches'); [print('  ', x) for x in bad[:20]]
     pj = [j[:5] + [10] for j in jobs if j[1].split('|')[-1] in ('0', '1')]
-    pj += [j[:5] + [40] for j in jobs if j[1].startswith('C|') and int(j[1][2:]) < 4] + [m_['check_job'] for m_ in meta['matches'] if 'check_job' in m_]
+    pj += [j[:5] + [CHECK_SEEDS] for j in jobs if j[1].startswith('C|') and int(j[1][2:]) < 4] + [m_['check_job'] for m_ in meta['matches'] if 'check_job' in m_]
     (out / 'jobs.json').write_text(json.dumps(pj))
     try: overnight.run(out, a.workers)
     finally: (out / 'jobs.json').write_text(json.dumps(jobs))

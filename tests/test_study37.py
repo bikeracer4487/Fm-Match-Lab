@@ -12,7 +12,7 @@ SLOTS = [(0, 0), (4, 4), (3, 3), (3, 3), (2, 2), (5, 7), (10, 7), (5, 5), (11, 1
 def player(k):
     attrs = [((k * 7 + i) % 20) + 1 for i in range(15)] + [((k * 3 + i) % 18 + 2) * 5 for i in range(15, 69)]
     prof = {'height_cm': 170 + k, 'age': 20 + k, 'morale': 10 + k, 'traits_low': k, 'condition': 9000 + k, 'sharpness': 8000 + k,
-            'sharpness_secondary': 8000 + k, 'fatigue_raw': 100 + k, 'team_cohesion': 50 + k}
+            'sharpness_secondary': 8000 + k, 'fatigue_raw': 100 + k, 'team_cohesion': 50 + k, 'club_cohesion': 60 + k}
     return {'attributes': attrs, 'native_profile': prof}
 
 
