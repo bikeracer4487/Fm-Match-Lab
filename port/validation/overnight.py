@@ -133,11 +133,18 @@ def build(out, defaults, presets, team, fmfs):
 
 def summarise(path):
     r = {'goals': [[], []], 'cards': [0, 0], 'subs': []}   # subs: [side, minute, roster index off, on, lineup slot taken]
+    # condition (when the host logs it): ko / off / ft lists, see below
     swaps = {}   # a substitution: one player off (slot 255) and one on at the same clock; brief flips keep their slot
     for line in open(path):
         e = json.loads(line)
         ev = e.get('event')
-        if ev == 'native_on_pitch_change':
+        if ev == 'native_condition_kickoff':   # in-match condition (host log, Study 36): [side, roster index, 0-10000]
+            r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['ko'] += [[e['side'], j, c] for j, c in e['players']]
+        elif ev == 'native_condition_full_time':   # [side, roster index, condition, on the pitch]
+            r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['ft'] += [[e['side'], j, c, on] for j, c, on, *_ in e['players']]
+        elif ev == 'native_on_pitch_change':
+            if not e['on'] and e['slot'] == 255 and 'condition' in e:   # leaving the pitch: [side, roster index, minute, condition]
+                r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['off'].append([e['side'], e['roster_index'], round(e['clock'] / 240, 1), e['condition']])
             v = swaps.setdefault((e['side'], e['clock']), ([], []))
             if not e['on'] and e['slot'] == 255: v[0].append(e['roster_index'])
             elif e['on']: v[1].append((e['roster_index'], e['slot']))
