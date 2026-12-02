@@ -169,4 +169,4 @@ What this means for the parameters:
 - **How quickly a position is learned** (`learnabilityRules`): this happens between matches.
 
 **History:** 1 December 2026: first version (Part A with Part C). Replaces `2026-12-01-position-familiarity.md`, whose
-slot-only figures it confirms. Same day: Part D's swap check added; the rule overstates real swaps (final). Same day: Study 34, on the two clubs' own squads (not levelled), agrees: the slot at 10 −0.029 xPts and at 5 −0.028 (about 0.85 attribute points), and capping a real player's other ratings costs at most −0.006 (t −1.6).
+slot-only figures it confirms. Same day: Part D's swap check added; the rule overstates real swaps (final). Same day: Study 34, on the two clubs' own squads (not levelled), agrees: the slot at 10 −0.029 xPts and at 5 −0.028 (about 0.85 attribute points), and capping a real player's other ratings costs at most −0.006 (t −1.6). 2 December 2026: Study 37 (real squads, real swaps) confirms the rule overstates a move out of position: ratings-only swaps cost 0.22-0.54 of it; see `2026-12-02-real-swap.md`, which suggests half the rule for the slot.
