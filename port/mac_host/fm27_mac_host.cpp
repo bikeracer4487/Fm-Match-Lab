@@ -645,6 +645,14 @@ static int native_match() {
             for (unsigned side = 0; side < 2; side++)
                 LOG("{\"event\":\"native_mentality_span\",\"side\":%u,\"kickoff\":%u,\"full_time\":%u,\"input_flag\":%u}", side, start_mentality[side],
                     manager_of(team_of(match, side))[mg_creator_live + 0x25], *(uint32_t*)(manager_of(team_of(match, side)) + mg_input_flags) & 1u);
+            for (unsigned side = 0; side < 2; side++) {   // condition at full time: [index, condition, on pitch, saved condition, sharpness, jadedness]
+                std::string conds;
+                for (unsigned j = 0; j < 26; j++) if (auto p = original_roster[side][j])
+                    conds += (conds.empty() ? "" : ",") + std::string("[") + std::to_string(j) + "," + std::to_string(*(uint16_t*)(p + p_match_condition)) + ","
+                             + std::to_string(p[p_on_pitch] == 1) + "," + std::to_string(*(uint16_t*)(p + P_(0xc82))) + "," + std::to_string(*(uint16_t*)(p + P_(0xc88)))
+                             + "," + std::to_string(*(uint16_t*)(p + P_(0xc7c))) + "]";
+                LOG("{\"event\":\"native_condition_full_time\",\"side\":%u,\"clock\":%d,\"players\":[%s]}", side, *(int*)(match + m_clock), conds.c_str());
+            }
             LOG("{\"event\":\"natural_match_finished\",\"full_match_completed\":true,\"runtime\":\"native_library_host_macos\",\"extracted_engine\":false,\"tick\":%d,\"clock\":%d,\"score\":[%d,%d]}",
                 tick, *(int*)(match + m_clock), home, away);
             if (!desktop_events_stop()) finish(181);
@@ -697,8 +705,8 @@ static int native_match() {
                 auto p = original_roster[side][j]; if (!p) continue;
                 int on = p[p_on_pitch] == 1;
                 if (on_last[side][j] >= 0 && on != on_last[side][j])
-                    LOG("{\"event\":\"native_on_pitch_change\",\"side\":%u,\"roster_index\":%u,\"on\":%s,\"slot\":%u,\"clock\":%d,\"tick\":%d}",
-                        side, j, on ? "true" : "false", p[p_lineup_slot], *(int*)(match + m_clock), *(int*)(match + m_tick));
+                    LOG("{\"event\":\"native_on_pitch_change\",\"side\":%u,\"roster_index\":%u,\"on\":%s,\"slot\":%u,\"clock\":%d,\"tick\":%d,\"condition\":%u}",
+                        side, j, on ? "true" : "false", p[p_lineup_slot], *(int*)(match + m_clock), *(int*)(match + m_tick), *(uint16_t*)(p + p_match_condition));
                 on_last[side][j] = on;
             }
             if (first)   // who is on the pitch after the first step (input roster indices), as the base for minutes played
@@ -706,6 +714,10 @@ static int native_match() {
                     std::string list;
                     for (unsigned j = 0; j < 26; j++) if (on_last[side][j] == 1) list += (list.empty() ? "" : ",") + std::to_string(j);
                     LOG("{\"event\":\"native_on_pitch_initial\",\"side\":%u,\"roster_indices\":[%s],\"clock\":%d}", side, list.c_str(), *(int*)(match + m_clock));
+                    std::string conds;   // condition at kick-off (after the first step), every roster player: [index, condition]
+                    for (unsigned j = 0; j < 26; j++) if (auto p = original_roster[side][j])
+                        conds += (conds.empty() ? "" : ",") + std::string("[") + std::to_string(j) + "," + std::to_string(*(uint16_t*)(p + p_match_condition)) + "]";
+                    LOG("{\"event\":\"native_condition_kickoff\",\"side\":%u,\"players\":[%s]}", side, conds.c_str());
                 }
         }
         if (auto trace = getenv("FM27_MAC_ROSTER_TRACE")) {   // research: roster order changes + periodic player snapshots
@@ -727,11 +739,24 @@ static int native_match() {
             if (clock >= next_clock) {
                 if (!snap) snap = fopen(trace, "w");
                 for (unsigned side = 0; side < 2 && snap; side++) for (unsigned j = 0; j < 26; j++) {
-                    auto p = original_roster[side][j]; std::vector<unsigned char> b(0x2000);
+                    static size_t bytes = getenv("FM27_MAC_ROSTER_TRACE_BYTES") ? strtoul(getenv("FM27_MAC_ROSTER_TRACE_BYTES"), nullptr, 0) : 0x2000;
+                    auto p = original_roster[side][j]; std::vector<unsigned char> b(bytes);
                     if (!p || !safe_copy(p, b.data(), b.size())) continue;
                     fprintf(snap, "{\"clock\":%d,\"side\":%u,\"index\":%u,\"object\":\"", clock, side, j);
                     for (auto c : b) fprintf(snap, "%02x", c);
-                    fputs("\"}\n", snap);
+                    static size_t deref = getenv("FM27_MAC_ROSTER_TRACE_DEREF") ? strtoul(getenv("FM27_MAC_ROSTER_TRACE_DEREF"), nullptr, 0) : 0;
+                    if (deref) {   // research: what each pointer-like word of the player record points at (Part 0, condition in play)
+                        fputs("\",\"targets\":{", snap); bool first_t = true; std::vector<unsigned char> t(deref);
+                        for (size_t o = 0; o + 8 <= b.size(); o += 8) {
+                            uint64_t v; memcpy(&v, b.data() + o, 8);
+                            if (v < 0x100000000ULL || v > 0x7fffffffffffULL || (v & 7) || !safe_copy((void*)v, t.data(), t.size())) continue;
+                            fprintf(snap, "%s\"%zu\":\"", first_t ? "" : ",", o); first_t = false;
+                            for (auto c : t) fprintf(snap, "%02x", c);
+                            fputc('"', snap);
+                        }
+                        fputc('}', snap);
+                    }
+                    fputs(deref ? "}\n" : "\"}\n", snap);
                 }
                 if (snap) fflush(snap);
                 static int every_clock = getenv("FM27_MAC_ROSTER_TRACE_EVERY") ? atoi(getenv("FM27_MAC_ROSTER_TRACE_EVERY")) : 1200;

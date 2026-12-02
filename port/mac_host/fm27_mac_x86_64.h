@@ -158,6 +158,7 @@ enum : uintptr_t {
     p_slot                 = P_(0x1e27),
     p_on_pitch             = P_(0x1e26),     // 1 while on the pitch (found by snapshot search, 27.0.1; runtime: 11 per side)
     p_lineup_slot          = P_(0x1e51),     // lineup slot while on the pitch, 255 off
+    p_match_condition      = P_(0x1bc8),     // u16 0-10000: condition as the match plays it (kick-off = saved, rounded down to 100s; found by snapshot search, 27.1.1)
     p_ca                   = P_(0xc90),      // Windows 0xc98 (u16; builder argument 10 in both decompiled callers)
     p_exec_record          = P_(0xcb2),      // Windows 0xcba: 33-byte tactical-effectiveness record (builder 0x4dd5f80)
     exec_record_size       = 33,
