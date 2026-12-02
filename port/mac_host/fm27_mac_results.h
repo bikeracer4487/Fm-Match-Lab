@@ -101,9 +101,14 @@ static void desktop_player_totals(unsigned char* match) {
             }
             if (matches != 1) { identity_ok = false; continue; }
             checked++;
-            fprintf(log_file, "%s{\"side\":%u,\"roster_index\":%u,\"native_id\":%u,\"goals\":%u,\"yellow_cards\":%u,\"red_cards\":%u,\"ip_position\":%u,\"oop_position\":%u}",
+            fprintf(log_file, "%s{\"side\":%u,\"roster_index\":%u,\"native_id\":%u,\"goals\":%u,\"yellow_cards\":%u,\"red_cards\":%u,\"ip_position\":%u,\"oop_position\":%u",
                     comma ? "," : "", side, index, *(unsigned*)(actor + p_native_id), stats[tr_goals], stats[tr_yellows], stats[tr_yellows + 1], *(unsigned*)(actor + p_cell_ip),
                     *(unsigned*)(actor + p_cell_oop));
+            if (auto raw = getenv("FM27_MAC_TOTALS_BYTES")) {   // research: the whole per-player match record (Study 39 Part 0: injuries)
+                size_t n = strtoul(raw, nullptr, 0); std::vector<unsigned char> b(n);
+                if (n && safe_copy(stats, b.data(), n)) { fputs(",\"raw\":\"", log_file); for (auto v : b) fprintf(log_file, "%02x", v); fputc('"', log_file); }
+            }
+            fputc('}', log_file);
             comma = true;
         }
     }
