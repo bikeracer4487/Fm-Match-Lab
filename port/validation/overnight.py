@@ -135,6 +135,7 @@ def summarise(path):
     r = {'goals': [[], []], 'cards': [0, 0], 'subs': []}   # subs: [side, minute, roster index off, on, lineup slot taken]
     # condition (when the host logs it): ko / off / ft lists, see below
     swaps = {}   # a substitution: one player off (slot 255) and one on at the same clock; brief flips keep their slot
+    moves, initial, hurt = [], {}, []   # every on-pitch change, the starters, injury incidents (type 6, Study 39)
     for line in open(path):
         e = json.loads(line)
         ev = e.get('event')
@@ -142,7 +143,9 @@ def summarise(path):
             r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['ko'] += [[e['side'], j, c] for j, c in e['players']]
         elif ev == 'native_condition_full_time':   # [side, roster index, condition, on the pitch]
             r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['ft'] += [[e['side'], j, c, on] for j, c, on, *_ in e['players']]
+        elif ev == 'native_on_pitch_initial': initial[e['side']] = set(e['roster_indices'])
         elif ev == 'native_on_pitch_change':
+            moves.append((e['side'], e['roster_index'], e['on'], e['slot'], e['clock'], e.get('condition')))
             if not e['on'] and e['slot'] == 255 and 'condition' in e:   # leaving the pitch: [side, roster index, minute, condition]
                 r.setdefault('condition', {'ko': [], 'off': [], 'ft': []})['off'].append([e['side'], e['roster_index'], round(e['clock'] / 240, 1), e['condition']])
             v = swaps.setdefault((e['side'], e['clock']), ([], []))
@@ -159,6 +162,19 @@ def summarise(path):
                 if i['native_type'] in (1, 3) and i['side'] < 2: r['goals'][i['side']].append(i['nominal_minute'] + i['added_minute'])
                 if i['native_type'] == 2 and i['side'] < 2: r['goals'][1 - i['side']].append(i['nominal_minute'] + i['added_minute'])
                 if i['native_type'] == 38 and i['side'] < 2: r['cards'][i['side']] += 1
+                if i['native_type'] == 6 and i['side'] < 2: hurt.append((i['side'], i['nominal_minute'] + i['added_minute']))
+    # an injury (incident 6): the last player of that side to leave the pitch with his slot kept (not 255) and not come
+    # back, up to a minute after the incident's minute; then who took his slot. [side, roster index, minute, started,
+    # minute he left, roster index of the replacement, his in-match condition then (0-10000)] (None where not found)
+    r['injuries'] = []
+    for side, minute in hurt:
+        gone = [m for m in moves if m[0] == side and not m[2] and m[3] != 255 and m[4] <= (minute + 1) * 240
+                and not any(n[0] == side and n[1] == m[1] and n[2] and n[4] > m[4] for n in moves)]
+        g = max(gone, key=lambda m: m[4]) if gone else None
+        new = lambda n: n[1] not in initial.get(side, set()) and not any(o[0] == side and o[1] == n[1] and o[4] < n[4] for o in moves)
+        rep = next((n for n in moves if g and n[0] == side and n[2] and g[4] <= n[4] <= g[4] + 3 * 240 and new(n)), None)
+        r['injuries'].append([side, g[1] if g else None, minute, bool(g and g[1] in initial.get(side, set())), round(g[4] / 240, 1) if g else None, rep[1] if rep else None, g[5] if g else None])
+        if g and rep: r['subs'].append([side, round(g[4] / 240, 1), g[1], rep[1], rep[3]])   # an injury substitution (no slot-255 exit)
     for (side, clock), (offs, ons) in sorted(swaps.items(), key=lambda x: x[0][1]):
         if offs and len(offs) == len(ons):
             r['subs'] += [[side, round(clock / 240, 1), o, i, s] for o, (i, s) in zip(sorted(offs), sorted(ons))]

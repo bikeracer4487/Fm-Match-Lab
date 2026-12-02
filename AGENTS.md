@@ -134,6 +134,7 @@ still going), and update it in place when a later run refines it.
 | `port/validation/study34_sharpness_drop.py` | Study 34: the kick-off drop in a jaded player's sharpness (read, no replays) and the two-fit analysis of Study 34's replays (analyse) |
 | `port/validation/study36_condition_loss.py`, `study37_real_swap.py` | Study 36: condition lost in a match (host log of in-match condition; check against the game); Study 37: real starters exchanging slots |
 | `port/validation/study38_any_slot.py`, `study40_saved_tactic_values.py` | Study 38: any squad member's attributes, ratings or both copied into any outfield slot at random; Study 40: Study 13b again on the saved squads and tactics (−4/0/+4, weaker foot); both write `squads.json` and `configs.jsonl` for the app |
+| `port/validation/study39_injuries.py` | Study 39: in-match injuries (incident type 6; the runner's `injuries`): Part 0 count over Study 36's configurations, Part A random condition, sharpness, jadedness and Injury Proneness |
 | `port/validation/study35_position_neighbours.py` | Study 35: one player's slot rating, the ratings next to it and every other rating at random (Part A), each rating by its relation to the slot (B), two starters exchanging slots (D) |
 | `scripts/backup_results.py` | compressed, versioned copy of every study's results (default ~/Dropbox); run after each study, never deletes |
 | `src/reference_squads.json`, `scripts/reference_squads.py` | synthetic reference squads and their generator (calibration stays in `private/reference/`) |

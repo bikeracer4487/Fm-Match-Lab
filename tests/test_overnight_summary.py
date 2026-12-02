@@ -28,6 +28,21 @@ class Condition(unittest.TestCase):
         self.assertEqual(r['condition']['ft'], [[0, 0, 8300, 1], [0, 5, 7100, 0], [0, 12, 8500, 1], [1, 0, 8800, 1]])
         self.assertEqual(r['subs'], [[0, 70.0, 5, 12, 5]])
 
+    def test_injury_found_from_incident_and_pitch(self):
+        # incident type 6 at 43' on side 0; the player who left with his slot (not 255) and did not return is roster 4,
+        # a starter; roster 2's brief exit (back on) and roster 7's earlier, returned exit are not him
+        ev = [{'event': 'native_on_pitch_initial', 'side': 0, 'roster_indices': list(range(11))},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 7, 'on': False, 'slot': 7, 'clock': 30 * 240},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 7, 'on': True, 'slot': 7, 'clock': 30 * 240 + 3},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 4, 'on': False, 'slot': 4, 'clock': int(41.7 * 240), 'condition': 7252},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 2, 'on': False, 'slot': 2, 'clock': 42 * 240},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 2, 'on': True, 'slot': 2, 'clock': 42 * 240 + 2},
+              {'event': 'native_on_pitch_change', 'side': 0, 'roster_index': 21, 'on': True, 'slot': 4, 'clock': int(42.5 * 240)},
+              {'event': 'native_final_incident_registry', 'incidents': [{'native_type': 6, 'side': 0, 'roster_index': 9, 'nominal_minute': 43, 'added_minute': 0}]}] + BASE
+        r = overnight.summarise(log(ev))
+        self.assertEqual(r['injuries'], [[0, 4, 43, True, 41.7, 21, 7252]])
+        self.assertEqual(overnight.summarise(log(BASE))['injuries'], [])
+
     def test_without_condition_events_no_key(self):
         self.assertNotIn('condition', overnight.summarise(log(BASE)))
 
