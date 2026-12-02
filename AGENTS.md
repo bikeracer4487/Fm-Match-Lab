@@ -131,6 +131,8 @@ still going), and update it in place when a later run refines it.
 | `port/validation/study24_areas.py`, `study24b_random_areas.py` | Study 24: familiarity areas one at a time, then at random levels (24b), and the attributes behind each area |
 | `port/validation/pooled_attributes.py`, `random_curvature.py` | Study 13b's model against every earlier condition, substitutes' minutes, pooled estimates (`pool`); curvature and within-player combinations from the random matches |
 | `port/validation/study31_player_condition.py` | Study 31: one player's condition and sharpness at random levels on your saved matches (build, pilot, run, report) |
+| `port/validation/study34_sharpness_drop.py` | Study 34: the kick-off drop in a jaded player's sharpness (read, no replays) and the two-fit analysis of Study 34's replays (analyse) |
+| `port/validation/study36_condition_loss.py`, `study37_real_swap.py` | Study 36: condition lost in a match (host log of in-match condition; check against the game); Study 37: real starters exchanging slots |
 | `port/validation/study35_position_neighbours.py` | Study 35: one player's slot rating, the ratings next to it and every other rating at random (Part A), each rating by its relation to the slot (B), two starters exchanging slots (D) |
 | `scripts/backup_results.py` | compressed, versioned copy of every study's results (default ~/Dropbox); run after each study, never deletes |
 | `src/reference_squads.json`, `scripts/reference_squads.py` | synthetic reference squads and their generator (calibration stays in `private/reference/`) |
