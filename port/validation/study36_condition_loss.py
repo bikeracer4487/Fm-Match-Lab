@@ -204,18 +204,20 @@ def lin(f, w):
     return float(v @ f['b'][idx]), float(np.sqrt(v @ f['cov'][np.ix_(idx, idx)] @ v))
 
 
+def slot_type(r): return CODE[r['ip']] if r['op'] in (None, r['ip']) else f"{CODE[r['ip']]}/{CODE[r['op']]}"
+
+
 def fit_whole(rows, quad=False):
-    """Loss over a whole match for starters: a term per position played in possession (no intercept), per position out
-    of possession where it differs, Stamina / Work Rate / Natural Fitness (levels − 10), kick-off condition 90/80/70,
+    """Loss over a whole match for starters: a term per slot type, the position in possession and out ('MC/DM' where
+    they differ; no intercept), Stamina / Work Rate / Natural Fitness (levels − 10), kick-off condition 90/80/70,
     tactic, minutes − 95, a constant per saved match beyond the first."""
     import numpy as np
-    ks = sorted({r['k'] for r in rows})
-    names = ([f'pos:{CODE[c]}' for c in CODE] + [f'oop:{CODE[c]}' for c in CODE if c] + ['stamina', 'workrate', 'natfit']
+    ks = sorted({r['k'] for r in rows}); types = sorted({slot_type(r) for r in rows})
+    names = ([f'pos:{t}' for t in types] + ['stamina', 'workrate', 'natfit']
              + (['stamina²'] if quad else []) + [f'ko{v}' for v in COND] + ['Gegenpress', 'Catenaccio', 'minutes'] + [f'match{k}' for k in ks[1:]])
     col = {n: i for i, n in enumerate(names)}; X = np.zeros((len(rows), len(names))); y = np.array([r['loss'] for r in rows])
     for n, r in enumerate(rows):
-        X[n, col[f"pos:{CODE[r['ip']]}"]] = 1
-        if r['op'] != r['ip'] and r['op']: X[n, col[f"oop:{CODE[r['op']]}"]] = 1
+        X[n, col[f"pos:{slot_type(r)}"]] = 1
         for key in ('stamina', 'workrate', 'natfit'): X[n, col[key]] = r[key] - 10
         if quad: X[n, col['stamina²']] = (r['stamina'] - 10) ** 2
         if r['cond0'] != 100: X[n, col[f"ko{r['cond0']}"]] = 1
@@ -230,7 +232,7 @@ def report(a):
     out = Path(a.out).resolve(); meta = json.loads((out / 'meta.json').read_text()); rows, played = player_rows(out)
     whole = [r for r in rows if r['role'] == 'whole' and r['ip'] is not None]; f = fit_whole(whole); fq = fit_whole(whole, quad=True)
     outf = [r for r in whole if r['ip'] != 0]; cnt = {}
-    for r in outf: cnt[CODE[r['ip']]] = cnt.get(CODE[r['ip']], 0) + 1
+    for r in outf: cnt[slot_type(r)] = cnt.get(slot_type(r), 0) + 1
     tot = sum(cnt.values()); avg_w = {f'pos:{c}': n / tot for c, n in cnt.items()}
     # the average outfield starter at 100%, saved tactic, average match: mean of his fitted loss
     base = [r for r in outf if r['cond0'] == 100 and r['tactic'] == 'saved']
@@ -240,15 +242,11 @@ def report(a):
          'Regression with a constant per saved match.', '',
          f"**The average outfield starter at 100% on the saved tactic** loses {avg:.1f} points over the whole match (sd {sd:.1f} over players "
          f"and seeds, n {len(base)}), in {np.mean([r['minutes'] for r in base]):.1f} minutes with stoppage time. Stored after the match: "
-         f"{avg - POST_MATCH:.1f} points.", '', '## By position (in possession), whole match', '',
-         '| Position | n | Loss against the average outfield position, points (SE) | Load (× average) |', '|---|---|---|---|']
-    for c, code in CODE.items():
-        nm = f'pos:{code}'
-        if nm not in f['names']: continue
+         f"{avg - POST_MATCH:.1f} points.", '', '## By slot, whole match', '',
+         '| Slot (in possession / out) | n | Loss against the average outfield slot, points (SE) | Load (× average) |', '|---|---|---|---|']
+    for nm in sorted((x for x in f['names'] if x.startswith('pos:')), key=lambda x: lin(f, {x: 1})[0]):
         w = {k: -v for k, v in avg_w.items()}; w[nm] = w.get(nm, 0) + 1; d, se = lin(f, w); b, _ = lin(f, {nm: 1})
-        n = sum(1 for r in whole if r['ip'] == c); L.append(f'| {code} | {n} | {d:+.1f} ({se:.1f}) | {b / av_pos:.2f} |')
-    L += ['', 'Out of possession in another position (starters whose two positions differ), the extra loss:', '']
-    L += [f"- {nm[4:]}: {lin(f, {nm: 1})[0]:+.1f} ({lin(f, {nm: 1})[1]:.1f})" for nm in f['names'] if nm.startswith('oop:')]
+        n = sum(1 for r in whole if f'pos:{slot_type(r)}' == nm); L.append(f'| {nm[4:]} | {n} | {d:+.1f} ({se:.1f}) | {b / av_pos:.2f} |')
     L += ['', '## Attributes, kick-off condition, tactic', '', '| Term | Points of condition (SE) | As a share of the average loss |', '|---|---|---|']
     for nm, label in (('stamina', 'Stamina, per level'), ('workrate', 'Work Rate, per level'), ('natfit', 'Natural Fitness, per level'),
                       ('ko90', 'kick-off 90% (against 100%)'), ('ko80', 'kick-off 80%'), ('ko70', 'kick-off 70%'),
@@ -261,7 +259,10 @@ def report(a):
     for role, label in (('whole', 'starters, whole match'), ('off', 'starters taken off'), ('sub', 'substitutes')):
         rr = [r for r in rows if r['role'] == role and r['minutes'] > 0 and (r['ip'] or 0) != 0]
         if len(rr) < 30: continue
-        X = np.column_stack([np.ones(len(rr)), [r['minutes'] for r in rr]]); y = np.array([r['loss'] for r in rr]); g = ols(X, y, ['a', 'b'])
+        mins = np.array([r['minutes'] for r in rr]); y = np.array([r['loss'] for r in rr])
+        if mins.std() < 1:   # (almost) the same minutes for all: the loss per 90 from the means, no intercept
+            L.append(f"| {label} | {len(rr)} | {y.mean() / mins.mean() * 90:.1f} | – |"); continue
+        g = ols(np.column_stack([np.ones(len(rr)), mins]), y, ['a', 'b'])
         L.append(f"| {label} | {len(rr)} | {g['b'][1] * 90:.1f} ({np.sqrt(g['cov'][1, 1]) * 90:.1f}) | {g['b'][0]:+.1f} ({np.sqrt(g['cov'][0, 0]):.1f}) |")
     (out / 'report.md').write_text('\n'.join(L) + '\n'); print('\n'.join(L))
     (out / 'analysis.json').write_text(json.dumps({'avg_loss': avg, 'sd': sd, 'names': f['names'], 'b': f['b'].tolist(), 'cov': f['cov'].tolist()}))
