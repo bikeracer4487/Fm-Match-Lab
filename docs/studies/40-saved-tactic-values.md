@@ -12,9 +12,11 @@ for each slot? This is Study 13b again, on real squads and the saved tactic inst
   - Pace, Acceleration, Jumping Reach, Stamina, Anticipation lead;
   - the correlations are 0.86 with 13b by group and 0.94 with the forum's four-tactic weights.
 - **Pace and Stamina are worth more here** for wingers, full backs and midfielders than on 13b's Gegenpress. Centre backs gain less from Jumping Reach and Anticipation.
-- **Strikers' physical attributes are worth 1.0-1.7 times the team's value,** not the 2.0 the app now gives.
-- **The midfielders want pace and stamina at the team's rate.** The app's DM emphasis gives them 0.3-0.5.
-- **The full backs want Jumping Reach at the team's rate:** 1.07, against the app's 0.45 for a wing back.
+- **Against the app's emphasis, on the app's own footing** (each value ÷ the team's × the position's overall level):
+  - the striker and the full backs (D (L)/D (R)) agree, within 1 SE;
+  - the defensive midfielder wants less Jumping Reach (about 0.2 against 1.0) and Acceleration (about 1.1 against 1.5);
+  - the centre back wants less Stamina (0.45 against 1.0);
+  - the wide attacking midfielders want more Stamina than FM26's tables give (1.42 against 0.69).
 - **No bend** within ±4 levels of the players' own values.
 - **The weaker foot:** nothing measurable, by group or flank.
 - **Expected points cannot see the goalkeeper's shot-stopping or finishing.**
@@ -78,10 +80,10 @@ upward (0.25 against 0.20, t 1.6).
 ## Interpretation
 
 - **The app's rating has the right attributes in the right order.**
-- **Its position emphasis needs three changes for this tactic:**
-  - flatten the striker's;
-  - raise the defensive midfielder's pace, acceleration and stamina to the team's rate;
-  - give full backs Jumping Reach at the team's rate.
+- **Its position emphasis agrees for the striker and the full backs.** For this tactic it needs:
+  - less Jumping Reach and Acceleration for the defensive midfielder;
+  - less Stamina for the centre back;
+  - more Stamina for the wide attacking midfielders.
 - **The app's points table** (`resultsWorthRules`) is twice the measured value for the striker and close elsewhere.
 
 ## Caveats
@@ -105,3 +107,8 @@ P=port/validation/study40_saved_tactic_values.py
 .venv/bin/python $P pilot runs/study40-tactic-values --workers 6       # must print PILOT PASS
 .venv/bin/python $P run runs/study40-tactic-values --workers 6 && .venv/bin/python $P report runs/study40-tactic-values
 ```
+
+**History:** 3 December 2026: the comparison with the app's emphasis corrected. The first version set raw ratios
+(group ÷ team) against the app's multipliers, which divide by the position's overall level first and leave cells
+within a margin at 1. It also set the full backs against the app's WB, not D (L)/D (R). The striker and full-back
+suggestions are withdrawn; the DM's differences are Jumping Reach and Acceleration.

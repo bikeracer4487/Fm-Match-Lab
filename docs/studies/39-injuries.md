@@ -74,7 +74,7 @@
 
 - **The app's 85% condition floor is stricter than injuries require.** The risk is small down to 70% and steep below it, so a hard floor at 70% with the risk priced above it fits the engine.
 - **The jadedness rest rule has no injury basis in a match** (under the design's 1.2). Its basis is the match cost, Study 34.
-- **The injury-prone need a step,** worth about 3 points of Injury Proneness for every 10 points of condition.
+- **The injury-prone need a higher condition floor,** worth about 3 points of Injury Proneness for every 10 points of condition. A lower jadedness limit would do little: jadedness barely moves the risk.
 
 ## Caveats
 

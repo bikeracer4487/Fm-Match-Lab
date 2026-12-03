@@ -1,6 +1,6 @@
-# Attribute values in the saved tactic: the same order as Study 13b and the forum (correlations 0.86 and 0.94); pace and stamina worth more for wide men, full backs and midfielders; the app's striker emphasis too steep and its DM emphasis too flat; full backs want Jumping Reach; no bend; the weaker foot nothing; finishing and the goalkeeper show only in real points
+# Attribute values in the saved tactic: the same order as Study 13b and the forum (correlations 0.86 and 0.94); pace and stamina worth more for wide men, full backs and midfielders; the app's emphasis agrees for the striker and the full backs; the DM wants less Jumping Reach and Acceleration than the app gives, the centre back less Stamina, the wide men more; no bend; the weaker foot nothing; finishing and the goalkeeper show only in real points
 
-**Status:** final.
+**Status:** final (corrected 3 December 2026: the comparison with the app's emphasis; see History).
 **Study:** docs/studies/40-saved-tactic-values.md · **Runs:** runs/study40-tactic-values (not committed) · **Game:** FM27 27.1.1 · **Finished:** 2 December 2026
 **Evidence label for the app:** FM27 measured (FM27 Match Lab, Study 40)
 
@@ -74,35 +74,74 @@ One level in one outfield player, any slot, per season. These are all the fields
 - **For this tactic, the forum weights too much** Strength, Work Rate, Pressure and Long Shots (about a third of the top attributes' rate or less).
 - **It weights too little** Dribbling, Composure and Vision.
 
-## Each group's value over the team's value (the app's multiplier)
+## Each group's value over the team's value
 
 These are for the attributes whose team value has |t| ≥ 3. A ratio over a team value under 0.05 a season has an SE of 0.5-2
 and is not usable.
 - **≠1:** the ratio differs from 1 by 2 SE or more.
-- **App:** the app's present multiplier for the matching position (`measuredEmphasis`: the position's value ÷ the team's, capped at 2), where it has one.
+- These raw ratios are **not** the app's multiplier: the app first divides by the position's overall level (next section).
 
 | Attribute | CB | FB | W | ST | MC/DM | DM | DM/MC | AMC/MC |
 |---|---|---|---|---|---|---|---|---|
-| Pace | **0.59 (0.10) ≠1**; app 0.68 | 1.05 (0.11); app (WB) 1.18 | 1.19 (0.11) | **1.25 (0.12) ≠1**; app 2.0 | 0.99 (0.13) | 1.12 (0.21); app 0.32 | 0.71 (0.21) | 1.09 (0.21); app (AMC) 1.15 |
-| Acceleration | 1.03 (0.12); app 1.00 | 0.91 (0.12); app 0.97 | 1.02 (0.12) | 1.07 (0.14); app 2.0 | 1.00 (0.15) | 1.25 (0.25); app 0.68 | 0.76 (0.25) | 0.92 (0.25); app 0.88 |
-| Jumping Reach | **1.64 (0.18) ≠1**; app 1.59 | 1.07 (0.17); app 0.45 | **0.57 (0.15) ≠1** | **1.67 (0.20) ≠1**; app 2.0 | **0.21 (0.20) ≠1** | **0.24 (0.33) ≠1**; app 0.41 | **0.34 (0.33) ≠1** | 0.38 (0.33); app 0.23 |
-| Stamina | **0.41 (0.16) ≠1**; app 0.74 | 1.14 (0.18); app 1.47 | **1.46 (0.19) ≠1** | 1.02 (0.19); app 1.79 | 1.27 (0.23) | 1.60 (0.36); app 0.47 | **0.02 (0.34) ≠1** | 0.71 (0.35); app 1.05 |
-| Anticipation | 0.68 (0.28); app 0.93 | 1.06 (0.30); app 1.00 | 0.51 (0.28) | 1.35 (0.35); app 2.0 | 1.03 (0.38) | 1.97 (0.64); app 0.13 | 0.97 (0.60) | 1.81 (0.63); app 1.00 |
+| Pace | **0.59 (0.10) ≠1** | 1.05 (0.11) | 1.19 (0.11) | **1.25 (0.12) ≠1** | 0.99 (0.13) | 1.12 (0.21) | 0.71 (0.21) | 1.09 (0.21) |
+| Acceleration | 1.03 (0.12) | 0.91 (0.12) | 1.02 (0.12) | 1.07 (0.14) | 1.00 (0.15) | 1.25 (0.25) | 0.76 (0.25) | 0.92 (0.25) |
+| Jumping Reach | **1.64 (0.18) ≠1** | 1.07 (0.17) | **0.57 (0.15) ≠1** | **1.67 (0.20) ≠1** | **0.21 (0.20) ≠1** | **0.24 (0.33) ≠1** | **0.34 (0.33) ≠1** | 0.38 (0.33) |
+| Stamina | **0.41 (0.16) ≠1** | 1.14 (0.18) | **1.46 (0.19) ≠1** | 1.02 (0.19) | 1.27 (0.23) | 1.60 (0.36) | **0.02 (0.34) ≠1** | 0.71 (0.35) |
+| Anticipation | 0.68 (0.28) | 1.06 (0.30) | 0.51 (0.28) | 1.35 (0.35) | 1.03 (0.38) | 1.97 (0.64) | 0.97 (0.60) | 1.81 (0.63) |
 | Balance | 1.35 (0.40) | 1.57 (0.42) | 0.65 (0.36) | 1.55 (0.46) | 0.29 (0.46) | 1.01 (0.77) | −0.34 (0.76) | **−0.74 (0.76) ≠1** |
 | Dribbling | 0.64 (0.36) | 1.19 (0.39) | **1.91 (0.46)** (t 2.0) | 0.81 (0.41) | 0.30 (0.46) | 0.46 (0.77) | 0.85 (0.77) | 0.81 (0.77) |
 | Concentration | 0.81 (0.53) | 1.09 (0.55) | 0.99 (0.55) | **2.29 (0.76)** (t 1.7) | 1.06 (0.69) | 1.11 (1.10) | **−1.36 (1.12) ≠1** | −0.44 (1.08) |
 | Pressure, Composure, Vision, Dirtiness | within 2 SE of 1 except W Dirtiness −0.61 (0.72) | | | | | | | |
 
-**Which the app has the other way:**
-- **None of the ratios that differ from 1 by 2 SE is the other way in the app.** CB Pace, CB Jumping Reach, CB Stamina, ST Pace and ST Jumping Reach all lie on the same side of 1 as the app's.
-- **The app's multipliers differ from the measured ones by more than 2 SE in three places:**
-  - **The striker:** the app gives 2.0 (the cap) for Acceleration, Pace, Jumping Reach and Anticipation, and 1.79 for Stamina. The measured values are 1.07, 1.25, 1.67, 1.35 and 1.02. The forum's striker figures are about twice the team's for everything, which these squads and tactics do not show. **Suggest about 1.1, 1.25, 1.65, 1.35 and 1.0.**
-  - **The defensive midfielder:** the app gives 0.68 (Acceleration), 0.32 (Pace), 0.47 (Stamina) and 0.13 (Anticipation). The owner's DM measures 1.25, 1.12, 1.60 and 1.97, with SE 0.2-0.6 from 8 slots. The 22 MC/DM slots, which defend as DMs, give 1.00, 0.99, 1.27 and 1.03. **The midfielders of this tactic want pace, acceleration and stamina at the team's rate or above.** Suggest 1.0 for all four.
-  - **The full back** (the app's wing back): Jumping Reach 1.07 (0.17) against the app's 0.45. Suggest 1.0.
-- **Positions the app takes from FM26:**
-  - **The wide attacking midfielders (W)** want Stamina (1.46) and Dribbling (1.91), not Jumping Reach (0.57).
-  - **The midfielders (MC/DM, DM/MC)** want little Jumping Reach (0.21-0.34).
-  - The app should check its FM26 tables for AML/AMR and MC against these.
+## Against the app's emphasis, on the app's footing
+
+**How the app computes a measured multiplier** (`RatingProfile`, `measuredEmphasis`, at commit 7228d6b):
+- The position's overall level = the sum of its values ÷ the sum of the team's values, over the seven measured
+  attributes (Acceleration, Pace, Jumping Reach, Stamina, Anticipation, Strength, Finishing).
+- The multiplier = the position's value ÷ (the team's value × that level), capped at 2.
+- A cell within the position's margin of the team's value × level stays at 1.
+- Positions without a measurement (D (L), D (R), M (C), AM (L), AM (R)) take FM26's multipliers: the position's weight
+  ÷ the mean over positions, half of the way from 1. These are on a similar footing, not an identical one.
+
+**The lab's values on the same footing:** each group's value ÷ (the team's value × the group's level over the same
+seven attributes). Finishing is in expected points, and the SE is by simulation. Using the five attributes below
+instead of seven moves no figure by more than 0.1.
+- **The owner's full backs** play at D (L) and D (R), so they are set against those positions, not the app's WB.
+- **MC/DM** (MC in possession, DM out) is set against both DM and M (C).
+- **DM/MC** (8 slots, SE 0.5-1.4) is left out.
+
+| Group → app position | | Pace | Acceleration | Stamina | Jumping Reach | Anticipation |
+|---|---|---|---|---|---|---|
+| ST → ST (C) | lab | 1.00 (0.09) | 0.86 (0.10) | 0.82 (0.13) | 1.34 (0.13) | 1.08 (0.23) |
+| | app | 1.00 | 0.85 | 0.74 | 1.37 | 1.00 |
+| CB → D (C) | lab | 0.65 (0.10) | 1.15 (0.12) | **0.45 (0.16)** | 1.82 (0.18) | 0.75 (0.29) |
+| | app | 0.77 | 1.00 | 1.00 | 1.82 | 1.00 |
+| FB → D (L)/D (R) | lab | 1.02 (0.09) | 0.88 (0.10) | 1.11 (0.14) | 1.04 (0.14) | 1.03 (0.24) |
+| | app (FM26) | 1.10 | 0.97 | 1.13 | 1.15 | 1.13 |
+| W → AM (L)/AM (R) | lab | 1.16 (0.10) | 0.99 (0.10) | **1.42 (0.15)** | **0.55 (0.14)** | **0.50 (0.26)** |
+| | app (FM26) | 1.14 | 1.10 | 0.69 | 0.87 | 1.04 |
+| DM (8 slots) → DM | lab | 0.94 (0.18) | **1.05 (0.21)** | 1.35 (0.28) | **0.21 (0.28)** | 1.66 (0.48) |
+| MC/DM (22 slots) → DM | lab | 1.16 (0.16) | 1.17 (0.18) | **1.49 (0.24)** | **0.24 (0.22)** | 1.21 (0.39) |
+| | app | 1.00 | 1.49 | 1.00 | 1.00 | 1.00 |
+| MC/DM → M (C) | app (FM26) | 0.84 | 0.95 | 1.28 | 0.74 | 1.36 |
+| AMC/MC (8 slots) → AM (C) | lab | 1.24 (0.28) | 1.05 (0.29) | 0.80 (0.39) | 0.44 (0.37) | 2.05 (0.68) |
+| | app | 1.00 | 1.00 | 1.00 | 0.22 | 1.00 |
+
+Bold: the lab's value differs from the app's by 2 SE or more.
+
+**What this says:**
+- **The striker agrees.** Every cell is within 1 SE of the app's.
+- **The full backs agree** with the app's D (L)/D (R) multipliers, within 1 SE. Nothing to change.
+- **The defensive midfielder:** Jumping Reach is about 0.2-0.25 against the app's 1.00 (2.8 SE on the DM slots, 3.5 on
+  MC/DM). Acceleration is about 1.05-1.15 against 1.49 (2.1 SE on the DM slots, 1.8 on MC/DM). Pace, Stamina and
+  Anticipation are within 2 SE on the DM slots. **Suggest Jumping Reach about 0.25 and Acceleration about 1.1.**
+- **The centre back:** Stamina 0.45 (0.16) against 1.00. **Suggest about 0.5.**
+- **The wide attacking midfielders** (FM26's AM (L)/AM (R)) want Stamina 1.42 (0.15) against 0.69. Jumping Reach
+  (0.55) and Anticipation (0.50) are lower than FM26's at 2.1-2.3 SE. **Suggest Stamina about 1.4;** the other two
+  are likely but less sure.
+- **MC/DM against M (C):** Jumping Reach 0.24 (0.22) against FM26's 0.74 (2.3 SE). Pace 1.16 (0.16) against 0.84
+  (2.0 SE).
+- **The attacking midfielder** (8 slots): nothing beyond 2 SE.
 
 ## League points a season for a level, by group (`resultsWorthRules`)
 
@@ -173,10 +212,11 @@ DM/MC and AMC/MC.
 - **Different sizes:**
   - pace and stamina are worth more for everyone who runs the flanks or the middle;
   - centre backs gain less from Jumping Reach and Anticipation.
-- **The kinds of player the app does not now favour enough:**
-  - a quick, high-Stamina central or defensive midfielder (the app's DM emphasis gives pace 0.32 of the team's value; the tactic gives it 1.0-1.1);
-  - a full back who can jump (the app's wing back gives Jumping Reach 0.45; the tactic gives it 1.07).
-- **The app favours the striker's physical attributes too much:** twice the team's rate, against 1.1-1.7 measured.
+- **Against the app's emphasis** (on the app's own footing, above):
+  - the striker and the full backs agree;
+  - the defensive midfielder wants less Jumping Reach and Acceleration than the app gives;
+  - the centre back wants less Stamina;
+  - the wide attacking midfielders want more Stamina than FM26's tables give.
 
 ## The bend
 
@@ -232,12 +272,12 @@ SE 0.019 for each half.
 
 | Parameter | Now (app) | Now (evidence) | Measured | Suggested | Confidence |
 |---|---|---|---|---|---|
-| `measuredEmphasis` ST (C) | 2.0 (capped) for Acc, Pace, JR, Ant; Stamina 1.79 | forum (Purity) | 1.07 (0.14), 1.25 (0.12), 1.67 (0.20), 1.35 (0.35), 1.02 (0.19) | 1.1, 1.25, 1.65, 1.35, 1.0 | solid |
-| `measuredEmphasis` DM | Acc 0.68, Pace 0.32, Stamina 0.47, Ant 0.13, JR 0.41 | forum | DM (8 slots): 1.25, 1.12, 1.60, 1.97, 0.24; MC/DM (22): 1.00, 0.99, 1.27, 1.03, 0.21 | 1.0, 1.0, 1.2, 1.0, 0.25 | likely (DM slots few; MC/DM agrees) |
-| `measuredEmphasis` WB (L/R), for the owner's full backs | JR 0.45; others 0.97-1.47 | forum | JR 1.07 (0.17); Pace 1.05, Acc 0.91, Stamina 1.14, Ant 1.06 | JR 1.0; others unchanged (within 2 SE) | solid |
-| `measuredEmphasis` D (C) | 1.00, 0.68, 1.59, 0.74, 0.93 | forum | 1.03, 0.59, 1.64, 0.41, 0.68 | Unchanged, or Stamina 0.5 | solid (agrees) |
-| `measuredEmphasis` AM (C) | 0.88, 1.15, 0.23, 1.05, 1.00 | forum | 0.92, 1.09, 0.38, 0.71, 1.81 (8 slots) | Unchanged | weak (8 slots) |
-| FM26 emphasis for AML/AMR and MC | FM26 | carried over | W: Stamina 1.46 (0.19), Dribbling 1.91 (0.46), JR 0.57 (0.15); MC/DM: JR 0.21 (0.20) | Use these where the FM26 tables differ by more than 2 SE | likely |
+| `measuredEmphasis` ST (C) (Pace, Acc, Stamina, JR, Ant) | 1.00, 0.85, 0.74, 1.37, 1.00 | FM27 measured (Purity) | 1.00 (0.09), 0.86 (0.10), 0.82 (0.13), 1.34 (0.13), 1.08 (0.23), on the app's footing | Unchanged | solid (agrees) |
+| `measuredEmphasis` DM (Pace, Acc, Stamina, JR, Ant) | 1.00, 1.49, 1.00, 1.00, 1.00 | FM27 measured (Purity) | DM (8 slots): 0.94, 1.05 (0.21), 1.35, 0.21 (0.28), 1.66; MC/DM (22): 1.16, 1.17 (0.18), 1.49, 0.24 (0.22), 1.21 | Jumping Reach about 0.25, Acceleration about 1.1; the rest unchanged | likely (JR solid on MC/DM, Acc about 2 SE) |
+| FM26 emphasis for D (L)/D (R), the owner's full backs (Pace, Acc, Stamina, JR, Ant) | 1.10, 0.97, 1.13, 1.15, 1.13 | carried over | 1.02 (0.09), 0.88 (0.10), 1.11 (0.14), 1.04 (0.14), 1.03 (0.24) | Unchanged | solid (agrees) |
+| `measuredEmphasis` D (C) (Pace, Acc, Stamina, JR, Ant) | 0.77, 1.00, 1.00, 1.82, 1.00 | FM27 measured (Purity) | 0.65 (0.10), 1.15 (0.12), 0.45 (0.16), 1.82 (0.18), 0.75 (0.29) | Stamina about 0.5; the rest unchanged | solid |
+| `measuredEmphasis` AM (C) (Pace, Acc, Stamina, JR, Ant) | 1.00, 1.00, 1.00, 0.22, 1.00 | FM27 measured (Purity) | 1.24, 1.05, 0.80, 0.44, 2.05 (SE 0.3-0.7, 8 slots) | Unchanged | weak (8 slots) |
+| FM26 emphasis for AM (L)/AM (R) and M (C) | AM (L/R) Stamina 0.69, JR 0.87, Ant 1.04; M (C) JR 0.74, Pace 0.84 | carried over | W: Stamina 1.42 (0.15), JR 0.55 (0.14), Ant 0.50 (0.26); MC/DM: JR 0.24 (0.22), Pace 1.16 (0.16), on the app's footing | AM (L/R) Stamina about 1.4; the others where they differ by more than 2 SE | solid for W Stamina; likely for the rest |
 | `outfieldBaseWeights` | forum four-tactic | forum | Correlation 0.94, rank 0.79; Strength, Work Rate, Pressure and Long Shots a third or less of the rate of the top attributes; Dribbling, Composure and Vision more | For this tactic: Strength about 5, Work Rate about 5, Pressure about 10, Dribbling about 14, Composure about 8 (on the forum's scale, Pace 49.8) | likely (one tactic a save) |
 | Curves (`curveSlopesPerPoint`) | forum | forum | No bend within ±4 levels (no |t| ≥ 2) | Unchanged | likely (middle of the scale only) |
 | `weakerFootWeights` | 5.3 | forum | 0.008 a season a level (SE 0.010); no group or flank effect | Unchanged or lower; not worth more on a flank | likely |
@@ -248,7 +288,7 @@ Acceleration cell.
 
 ## How to convert
 
-1. **The multiplier for a position** is the group's value ÷ the team's value, as in the ratio table.
+1. **The multiplier for a position** is the group's value ÷ (the team's value × the group's level), as the app computes `measuredEmphasis`. The raw ratio table (group ÷ team) is not the multiplier.
 2. **League points a season:** the table's value × (season length ÷ 38).
 3. **Attribute points:** a season's value ÷ 38 ÷ 0.0338 gives one level's value as a share of one point on every attribute of an outfield starter (Study 34). For example, Pace for a striker: 0.28 ÷ 38 ÷ 0.0338 = 0.22.
 4. **The app's own test:**
@@ -275,4 +315,13 @@ Acceleration cell.
 - **Fitness is full.** The assistant manages.
 - **The small midfield groups (8 slots)** have SEs of 0.2-0.6 on their ratios.
 
-**History:** 2 December 2026: first version (final).
+**History:** 2 December 2026: first version (final). 3 December 2026: corrected the comparison with the app's emphasis.
+The first version took the app's multiplier to be the position's value ÷ the team's. The app divides by the
+position's overall level first, and leaves a cell within the margin at 1. The first version also set the owner's full
+backs against the app's WB, when they play at D (L)/D (R).
+- The striker and full-back suggestions are withdrawn: both agree.
+- The DM's differences are Jumping Reach and Acceleration, not Pace, Stamina and Anticipation.
+- The centre back's Stamina and the wide men's Stamina are added on the same footing.
+- The "Now (app)" columns are as at commit 7228d6b. The app's commits of 3 December (e886617, fd9edbd) have since set DM Jumping
+  Reach 0.3 and Acceleration 1.1, D (C) Stamina 0.5 and AM (L)/AM (R) Stamina 1.5, and taken its league points from
+  this study.
