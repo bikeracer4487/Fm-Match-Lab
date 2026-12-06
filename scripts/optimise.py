@@ -146,14 +146,18 @@ class Search:
         with fmsave.open(save) as s:
             fx = [x for x in s.fixtures() if club in (x.home_club_name, x.away_club_name)]
         season = max((x.season_start_year for x in fx if x.season_start_year), default=None)
-        seen = set(); homes = [m for m in real if m[2] == 0]; aways = [m for m in real if m[2] == 1]
+        # host only in saved matches where you played this tactic's shape: elsewhere its player instructions are not the
+        # match's own and the validator rejects them (an older formation's cells differ)
+        cells = lambda t: [[(c['position'], c['role'], c['duty'], c['instructions']) for c in ph] for ph in t['phases']]
+        hosts = [m for m in real if cells(self.bases[m[0]][0]['teams'][m[2]]) == cells(template)] or real
+        seen = set(); homes = [m for m in hosts if m[2] == 0]; aways = [m for m in hosts if m[2] == 1]
         for x in fx:
             if x.season_start_year != season: continue
             side = 0 if x.home_club_name == club else 1; opp = x.away_club_name if side == 0 else x.home_club_name
             rows = clubs.get(opp)
             if not rows or (opp, side) in seen or len(rows) < 16: continue
             if sum(r['current_ability'] or 0 for r in rows[:11]) / 11 < floor: continue
-            seen.add((opp, side)); host = (homes if side == 0 else aways) or real; cont = host[len(seen) % len(host)]
+            seen.add((opp, side)); host = (homes if side == 0 else aways) or hosts; cont = host[len(seen) % len(host)]
 
             def build(cont=cont, side=side, rows=rows):
                 s = copy.deepcopy(self.bases[cont[0]][0]); t = s['teams'][1 - side]
