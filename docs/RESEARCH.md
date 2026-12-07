@@ -47,6 +47,7 @@ with them are not what the game would produce.
 | `FM27_MAC_RECORD_SUMMARY=1` | Log every player's tactical-effectiveness record after preparation and at full time: the five builder fields, player id and all 34 bytes (decode with `port/map/exec_record.py`; field meanings in `docs/studies/03-tactical-familiarity.md`) |
 | `FM27_MAC_EXEC_FIELDS="side[@slot.slot]:offset=value,…"` | Hold record bytes at fixed values (Studies 3 and 6) |
 | `FM27_MAC_ATTR` | Hold attribute values during the match (attribute studies) |
+| `FM27_MAC_HOLD_MENTALITY="side:value[,side:value]"` | Hold a side's mentality (1 Very defensive to 7 Very attacking) for the whole match: written to the live tactic before each engine step, the in-match manager's changes undone after it, and logged as `research_mentality_held` (value, changes undone, first one's clock). Without it the in-match manager resets mentality to Positive at kick-off (Study 46) |
 | `FM27_MAC_INPUT_FLAGS_AFTER_PREP="home,away"` | Set the manager input-flag words after preparation (−1 keeps one); the app's in-match option uses the same mechanism through the scenario |
 | `FM27_MAC_LIVE_AFTER_PREP=1` | Clear the manual-input flag after preparation |
 | `FM27_MAC_ENGINE_VERSION=<word>` | Override the engine version word (no policy table follows it) |

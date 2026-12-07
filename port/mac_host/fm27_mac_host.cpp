@@ -314,10 +314,24 @@ static void log_xg_models() {   // every job, as on Windows
 }
 
 static unsigned job_serial = 0;   // counts matches in this process (worker mode runs up to 64)
+// Research: FM27_MAC_HOLD_MENTALITY="side:value[,side:value]" (value 1-7) holds that side's team mentality for the
+// whole match: written into the live tactic before and after every engine step. Whatever else changes it (the
+// in-match manager resets it at kick-off and moves it with the score) is undone and counted (Study 46).
+static int hold_mentality[2] = {0, 0}; static unsigned hold_overrides[2] = {0, 0}; static int hold_first_clock[2] = {-1, -1};
+static void mentality_hold_begin() {
+    hold_mentality[0] = hold_mentality[1] = 0; hold_overrides[0] = hold_overrides[1] = 0; hold_first_clock[0] = hold_first_clock[1] = -1;
+    if (const char* v = getenv("FM27_MAC_HOLD_MENTALITY")) {
+        unsigned side, value; const char* p = v;
+        while (sscanf(p, "%u:%u", &side, &value) == 2) {
+            if (side < 2 && value >= 1 && value <= 7) hold_mentality[side] = (int)value;
+            p = strchr(p, ','); if (!p) break; p++;
+        }
+    }
+}
 static int native_match() {
     using clock = std::chrono::steady_clock;
     auto t0 = clock::now();
-    job_serial++;
+    job_serial++; mentality_hold_begin();
     scenario_edits.clear(); memset(original_roster, 0, sizeof(original_roster));
     bootstrap_engine();
     log_xg_models();
@@ -642,6 +656,8 @@ static int native_match() {
             record_summary(match, "finished");
             desktop_match_statistics(match);
             desktop_player_totals(match);
+            for (unsigned side = 0; side < 2; side++) if (hold_mentality[side])
+                LOG("{\"event\":\"research_mentality_held\",\"side\":%u,\"value\":%d,\"overrides\":%u,\"first_clock\":%d}", side, hold_mentality[side], hold_overrides[side], hold_first_clock[side]);
             for (unsigned side = 0; side < 2; side++)
                 LOG("{\"event\":\"native_mentality_span\",\"side\":%u,\"kickoff\":%u,\"full_time\":%u,\"input_flag\":%u}", side, start_mentality[side],
                     manager_of(team_of(match, side))[mg_creator_live + 0x25], *(uint32_t*)(manager_of(team_of(match, side)) + mg_input_flags) & 1u);
@@ -670,9 +686,14 @@ static int native_match() {
         if (tick >= 47995) { LOG("{\"event\":\"watchdog_boundary_rejected\"}"); finish(90); }
         int target = std::min(tick + tick_step, 47995);
         execution_apply(match, true);
+        for (unsigned side = 0; side < 2; side++) if (hold_mentality[side]) manager_of(team_of(match, side))[mg_creator_live + 0x25] = (unsigned char)hold_mentality[side];
         attr_trace::begin_step(match);
         ((void (*)(void*, unsigned, int))at(fn_match_step))(match, 1, target);
         attr_trace::end_step();
+        for (unsigned side = 0; side < 2; side++) if (hold_mentality[side]) {
+            auto& m = manager_of(team_of(match, side))[mg_creator_live + 0x25];
+            if (m != hold_mentality[side]) { if (!hold_overrides[side]++) hold_first_clock[side] = *(int*)(match + m_clock); m = (unsigned char)hold_mentality[side]; }
+        }
         research::after_step(match);
         if (attr_trace::window_done) { attr_trace::write_out("window"); attr_trace::enabled = false; }
         {   // in-match tactical changes by the match's managers: mentality and the 22 role/position cells, logged when they change

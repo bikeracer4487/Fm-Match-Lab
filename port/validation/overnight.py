@@ -151,6 +151,10 @@ def summarise(path):
             v = swaps.setdefault((e['side'], e['clock']), ([], []))
             if not e['on'] and e['slot'] == 255: v[0].append(e['roster_index'])
             elif e['on']: v[1].append((e['roster_index'], e['slot']))
+        elif ev == 'research_mentality_held': r.setdefault('mentality_held', {})[str(e['side'])] = [e['value'], e['overrides'], e['first_clock']]   # Study 46
+        elif ev == 'native_mentality_span': r.setdefault('mentality', [None, None])[e['side']] = [e['kickoff'], e['full_time']]   # 1-7 before kick-off and at full time
+        elif ev == 'native_tactic_change' and e['mentality'][0] != e['mentality'][1]:   # managers' in-match mentality changes: [side, minute, from, to]
+            r.setdefault('mentality_changes', []).append([e['side'], round(e['clock'] / 240, 1), *e['mentality']])
         elif ev == 'natural_match_finished': r['score'] = e['score']; r['end'] = round(e.get('clock', 0) / 240, 1)
         elif ev == 'native_match_statistics':
             for k in ('xg', 'shots', 'shots_on_target', 'possession', 'passes', 'completed_passes'):
