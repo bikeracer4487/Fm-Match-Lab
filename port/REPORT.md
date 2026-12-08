@@ -854,3 +854,34 @@ The tracer stays x86_64 only by design.
 
 Reproduce: `port/map/match_arch.py` (header), then
 `clang++ -std=c++17 -O2 -arch arm64 -DFM27_MAC_BUILD=2503222 -o private/engine/fm27_research/host_arm64 port/mac_host/fm27_mac_host.cpp`.
+
+## Match plans undo team-instruction edits at kick-off (27.1.1, 2026-12-07)
+
+**Symptom.** On FM27 27.1.1 only 5 of 28 team-instruction changes (one other option per group) altered a replay:
+Attacking width, Defensive line, Crossing engagement, Pressing trap and Overlaps. The other 23 (Tempo, Passing
+directness, Dribbling, Pressing intensity, Line of engagement, ...) played the same match as the saved tactic, seed for
+seed, on the user's saved matches and on the bundled match alike, with and without manual control through
+preparation, and at the 27.0.1 engine version word. Study 5 (27.0.1, holiday matches) saw all of them change matches.
+
+**Cause.** Instant-result matches carry the match plan chosen before the match ("Play for the win", ...). The bundled
+match is a copy of the user's newest saved match, so it carries one too. `FM27_MAC_TACTIC_TRACE` showed the tactic
+block of an edited replay (Tempo Much Lower) before and after the first engine step:
+- after preparation the edit is in all three creator copies (`mg_creator_live`, `_mid`, `_input`), and preparation
+  has updated the derived settings from it (creator−0x27, the derived tempo, 12 -> 5);
+- after the first step the block is byte for byte the unedited replay's: the creator bits are the plan's version of
+  the saved tactic (one bit differs from the saved tactic), the derived settings are back, creator+0x24 goes 3 -> 2
+  and the mentality is the plan's (Positive for "Play for the win", Attacking for "Go for a big win", Very attacking
+  for "Smash and grab"; checked on the user's three saves of one fixture, which differ only in the plan).
+The plan's copy is not in the manager record, the team record or their pointer targets (the pointer at creator+0x18,
+which steps by 0xc0 when the plan changes something, points into a string pool). The five instructions that survive
+are those whose effect is fixed in preparation or that the plan does not set. "Play for the win" also moves
+Line of engagement one step up at kick-off (the user's Low block plays Mid block) and raises the mentality to
+Attacking around 45' and Very attacking around 75' when not winning.
+
+**Fix.** The scenario applier records which creator bits the scenario changed (`instr_want`, `instr_mask`); after every
+engine step the host puts those bits back (default on; `FM27_MAC_HOLD_INSTRUCTIONS=0` turns it off) and logs
+`research_instructions_held`. Line of engagement is read from a derived byte (creator−0x29: low block 5, mid block 10,
+high press 15), not from its bits, so when its bits are edited that byte is held at the value preparation derived.
+With the fix, 27 of 28 changes alter the match; the 28th, Line of engagement Mid block, is what the plan already
+plays. Unedited replays are unchanged (no bits to hold). Edited instructions keep their edited value all match;
+the plan's own adjustment of an edited instruction (if the game applies one on top) is not reproduced.

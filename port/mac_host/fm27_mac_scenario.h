@@ -153,12 +153,16 @@ static void in_match_management_apply(unsigned char* match) {
     }
 }
 
+// Team-instruction bits the scenario changed, per side (want, mask): on FM27 27.1 a saved match's match plan puts its own
+// copy of the tactic back at kick-off, so the host re-imposes these bits after every engine step (FM27_MAC_HOLD_INSTRUCTIONS).
+static unsigned char instr_want[2][16], instr_mask[2][16]; static bool instr_any[2];
 static bool apply_scenario(unsigned char* match) {
+    instr_any[0] = instr_any[1] = false;
     if (scenario_file.empty()) return true;
-    unsigned char creator[2][0x28]; bool changed[2] = {false, false};
+    unsigned char creator[2][0x28], original[2][0x28]; bool changed[2] = {false, false};
     for (unsigned side = 0; side < 2; side++) {
         auto team = team_of(match, side);
-        memcpy(creator[side], manager_of(team) + mg_creator_live, 0x28);
+        memcpy(creator[side], manager_of(team) + mg_creator_live, 0x28); memcpy(original[side], creator[side], 0x28);
         for (unsigned i = 0; i < 26; i++) original_roster[side][i] = roster_at(team, i);
     }
     unsigned attributes = 0, instructions = 0;
@@ -351,6 +355,9 @@ static bool apply_scenario(unsigned char* match) {
             for (auto i : lineup) *(unsigned char**)(team + t_roster + 8 * dest++) = original_roster[side][i];
             for (unsigned i = 0; i < team[t_count]; i++) if (!used[i]) *(unsigned char**)(team + t_roster + 8 * dest++) = original_roster[side][i];
         }
+    }
+    for (unsigned side = 0; side < 2; side++) {
+        for (unsigned i = 0; i < 16; i++) { instr_want[side][i] = creator[side][i]; instr_mask[side][i] = creator[side][i] ^ original[side][i]; instr_any[side] |= instr_mask[side][i] != 0; }
     }
     for (unsigned side = 0; side < 2; side++) if (changed[side]) {
         auto manager = manager_of(team_of(match, side));

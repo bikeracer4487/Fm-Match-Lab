@@ -28,10 +28,10 @@ The user's club is weaker than every opponent this season: some by a lot, some o
 
 ## Why the mentality had to be held
 
-Before kick-off, the in-match manager (the assistant, or the AI manager) resets the side's mentality to Positive. It
-then raises it when the side is behind. This happens inside FM27's own match-step code: FMLab never writes mentality
-after kick-off. So a replay that only sets the tactic's mentality plays Positive whatever was set. This is why
-`optimise.py`'s mentality dimension found nothing.
+At kick-off the side's mentality is reset to Positive, then raised when the side is not winning. This is the user's
+instant-result **match plan**, "Play for the win", stored in every saved match the fixtures are built in (settled
+after this study, see below). A replay that only sets the tactic's mentality therefore plays Positive whatever was
+set. This is why `optimise.py`'s mentality dimension found nothing.
 
 For this study the host got a research option, `FM27_MAC_HOLD_MENTALITY="side:value"`. Before each engine step it
 writes the held value to the side's live tactic; after the step it undoes any change the manager made, and logs how
@@ -39,9 +39,16 @@ many it undid (`research_mentality_held`). Substitutions stay with the assistant
 
 In 66 of the user's own saved matches replayed unchanged, the side kicked off at Positive with Positive in the tactic.
 So the reset is invisible in normal play. The AI opponents set their own level before kick-off (Cautious, Balanced,
-Positive or Attacking). Most likely the user's instant-result match plan ("Play for the win") is what sets Positive and
-the in-match changes. That is not yet proven: the user's tactic and match plan have always agreed, so the data cannot
-tell them apart.
+Positive or Attacking).
+
+**Settled on 7 December.** The user saved one fixture several times under three plans; the saves differ only in the
+plan. Replayed unchanged, each kicks off at its plan's level: "Play for the win" Positive, "Go for a big win"
+Attacking, "Smash and grab" Very attacking. Set to any other level, the "Play for the win" save goes back to Positive at
+minute 0, so the plan, not the tactic, sets the kick-off mentality in instant results. "Play for the win" then steps
+up to Attacking around 45' and Very attacking around 75' when not winning, and moves Line of engagement one step
+higher at kick-off. The plan also put its own copy of every team instruction back at kick-off, which made most
+instruction edits inert on 27.1 until the host was fixed (`port/REPORT.md`, "Match plans undo team-instruction
+edits"). This study varied only mentality, held by the host, so its results are unaffected.
 
 ## Design
 
@@ -131,7 +138,7 @@ depended on the user's mentality.
 - **The coach's advice:** its recommendations were not given for these fixtures, so it was not scored. But whatever it
   recommends, a rule can gain at most +0.012 a game here (the per-fixture upper bound), so following it can neither
   help nor hurt by much, unless it says Very attacking.
-- **For instant results** the tactic's mentality may not be what plays: the match plan most likely sets it (see above).
+- **For instant results** the tactic's mentality is not what plays: the match plan sets it (see above).
   "Play for the win" plays like the assistant condition here, which is as good as any held level.
 
 ## Caveats
@@ -143,7 +150,10 @@ depended on the user's mentality.
   manager); a level held for 90 minutes is the cleanest test of the level, not a setting the game offers.
 - **Study 5** found one step more attacking than the saved tactic costs 0.22 xG difference a game (t −4.5), without a
   hold, on another club. How that fits the kick-off reset is open.
-- **Match plans were not tested.** How the game stores the instant-result plan is not yet known.
+- **Match plans were not tested here.** The plan's own copy of the tactic is not in the records the host reads, so
+  other plans can only be compared through saves made under each (as for one fixture on 7 December: "Play for the
+  win", "Go for a big win" and "Smash and grab" within 1 point of each other's win probability; "Smash and grab"
+  −2.7 points, t −1.9).
 
 ## Findings for the app
 

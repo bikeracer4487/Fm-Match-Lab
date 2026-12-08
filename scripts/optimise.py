@@ -33,6 +33,15 @@ in each saved match: the match engine does not recompute it from the tactic (che
 under any tactic), so complex instructions do not pay their in-game cost here. Your team is managed by the
 assistant during the match in every replay (a replay of your own recorded in-match changes would undo the tactic).
 
+Match plans: an instant-result match carries the plan chosen before it ("Play for the win", ...), which sets your
+mentality at kick-off and changes it during the match. A mentality edited here is therefore replaced by the plan's
+unless held; use --no-mentality and compare plans through saves made under each plan. Team-instruction edits are
+held through the match by the host (the plan would otherwise put its own copy of the tactic back at kick-off).
+
+One fixture: --match its saves (one per plan, say) --holdout none; the final check then uses fresh seeds of the same
+matches. --objective xWin searches for the highest probability of winning instead of expected points;
+--familiarity 0 keeps each match's own familiarity.
+
 Resumable: run the same command again and it continues; finished matches are reused. Default size: about 6,000
 matches per round (about an hour with 6 workers). Writes OUT/report.md, OUT/best.json (open in the app with "Open
 full scenario JSON") and, when the export works, OUT/best.fmf.
@@ -48,7 +57,7 @@ os.environ.setdefault('FM27_DESKTOP_DATA', str(match_backup.backup_folder().pare
 import study   # sets up paths and the app environment
 from study import app, AREAS
 
-MEASURES = ('xPts', 'xGD', 'pts', 'xGF', 'xGA', 'GF', 'GA')
+MEASURES = ('xPts', 'xWin', 'win', 'xGD', 'pts', 'xGF', 'xGA', 'GF', 'GA')
 
 
 def xpts(a, b, cap=12):
@@ -57,6 +66,13 @@ def xpts(a, b, cap=12):
     pb = [math.exp(-b) * b ** k / math.factorial(k) for k in range(cap)]
     win = sum(pa[i] * pb[j] for i in range(cap) for j in range(i)); draw = sum(pa[i] * pb[i] for i in range(cap))
     return 3 * win + draw
+
+
+def xwin(a, b, cap=12):
+    """P(win) with goals Poisson(a) and Poisson(b)."""
+    pa = [math.exp(-a) * a ** k / math.factorial(k) for k in range(cap)]
+    pb = [math.exp(-b) * b ** k / math.factorial(k) for k in range(cap)]
+    return sum(pa[i] * pb[j] for i in range(cap) for j in range(i))
 
 
 def ridge(X, y, lam):
@@ -83,6 +99,7 @@ def cv_lambda(X, y, lams=(0.3, 1, 3, 10, 30, 100), folds=5):
 
 class Search:
     def __init__(self, a):
+        for k, v in (('no_mentality', False), ('objective', 'xPts'), ('holdout', None)): setattr(a, k, getattr(a, k, v))   # callers that build their own namespace
         self.a = a; self.out = Path(a.out).resolve(); self.out.mkdir(parents=True, exist_ok=True)
         (self.out / 'bins').mkdir(exist_ok=True)
         self.lines = []; self.data = {}; A = self.A = app()
@@ -98,10 +115,11 @@ class Search:
         if a.save:   # search on built matches (your current squad against real opponents); every saved match is held out
             self.search = self.build_pool(found); self.held = found
         else:
-            if a.holdout: hold = {h.replace(' ', '_') for h in a.holdout}
+            if a.holdout == ['none']: hold = set()   # one fixture: the final check is on fresh seeds of the same matches
+            elif a.holdout: hold = {h.replace(' ', '_') for h in a.holdout}
             else: hold = {self.opponent(found[i]) for i in range(2, len(found), 3)}   # the opponents of every third match by date
             self.search = [m for m in found if m[0] not in hold and self.opponent(m) not in hold]
-            self.held = [m for m in found if m not in self.search]
+            self.held = [m for m in found if m not in self.search] or (list(self.search) if a.holdout == ['none'] else [])
         if not self.search or not self.held: raise SystemExit('Need at least one search and one held-out match')
         self.check = [self.search[0][0], self.held[0][0]]   # validity of a configuration is checked on these two
 
@@ -198,12 +216,13 @@ class Search:
 
     def blob(self, cfg, name):
         s, path, side = self.bases[name]; s = copy.deepcopy(s); t = s['teams'][side]
-        t['instructions'] = dict(cfg['instructions']); t['mentality'] = cfg['mentality']
+        t['instructions'] = dict(cfg['instructions'])
+        if not self.a.no_mentality: t['mentality'] = cfg['mentality']   # else each match keeps its own (its match plan's)
         if self.A.team_conflicts(t['instructions']): return None
         try: v = self.A.validate_scenario(s)
         except Exception: return None
         u = v['teams'][side]
-        if u['mentality'] != cfg['mentality'] or any(u['instructions'].get(k) != x for k, x in cfg['instructions'].items()): return None
+        if u['mentality'] != t['mentality'] or any(u['instructions'].get(k) != x for k, x in cfg['instructions'].items()): return None
         return self.A.encode_scenario(v)
 
     def valid(self, cfg):
@@ -226,7 +245,7 @@ class Search:
                     b = self.blob(cfg, name)
                     if b is None: continue   # not valid on this match (checked on two matches only)
                     f.write_bytes(b)
-                env = {'FM27_MAC_EXEC_FIELDS': ','.join(f'{side}:{o}={self.a.familiarity}' for o in AREAS)}
+                env = {'FM27_MAC_EXEC_FIELDS': ','.join(f'{side}:{o}={self.a.familiarity}' for o in AREAS)} if self.a.familiarity > 0 else {}
                 ss = sorted(set(ss)); i = 0
                 while i < len(ss):   # one job per run of consecutive seeds
                     j = i
@@ -248,7 +267,7 @@ class Search:
             if name not in sides: continue
             s = sides[name]; o = 1 - s; g, c = r['score'][s], r['score'][o]
             self.data.setdefault(k, {})[(name, r['seed'])] = {
-                'pts': 3 if g > c else 1 if g == c else 0, 'xPts': xpts(r['xg'][s], r['xg'][o]), 'xGD': r['xg'][s] - r['xg'][o],
+                'pts': 3 if g > c else 1 if g == c else 0, 'win': int(g > c), 'xWin': xwin(r['xg'][s], r['xg'][o]), 'xPts': xpts(r['xg'][s], r['xg'][o]), 'xGD': r['xg'][s] - r['xg'][o],
                 'xGF': r['xg'][s], 'xGA': r['xg'][o], 'GF': g, 'GA': c}
 
     def diffs(self, cfg, ref, keys, m):
@@ -268,7 +287,7 @@ class Search:
         for g in self.A.GROUPS.values():
             if self.a.only and g['label'] not in self.a.only: continue
             out += [('TI', g['id'], o['id']) for o in g['options'] if o['id'] != inc['instructions'].get(str(g['id']))]
-        if not self.a.only: out += [('M', m['id']) for m in self.A.CATALOG['mentalities'] if m['id'] != inc['mentality']]
+        if not self.a.only and not self.a.no_mentality: out += [('M', m['id']) for m in self.A.CATALOG['mentalities'] if m['id'] != inc['mentality']]
         return out
 
     def apply(self, inc, changes):
@@ -325,7 +344,7 @@ class Search:
                  f'{len(self.search)} search matches × {n} seed(s) (seeds {first}-{first + n - 1}); the current tactic plays all {len(cells)}.')
         self.play([(inc, cells)] + [(c, cc) for _, c, cc in given])
         opts = self.options(inc); col = {ch: i for i, ch in enumerate(opts)}
-        rows = [(chs, self.diffs(c, inc, cc, 'xPts'), self.diffs(c, inc, cc, 'xGD')) for chs, c, cc in given]
+        rows = [(chs, self.diffs(c, inc, cc, a.objective), self.diffs(c, inc, cc, 'xGD')) for chs, c, cc in given]
         rows = [x for x in rows if x[1]]
         X = np.zeros((len(rows), len(opts)))
         for i, (chs, _, _) in enumerate(rows):
@@ -334,7 +353,7 @@ class Search:
         lam = cv_lambda(X, y); w, se, _ = ridge(X, y, lam); wg, _, _ = ridge(X, yg, cv_lambda(X, yg))
         order = sorted(range(len(opts)), key=lambda i: -w[i])
         self.say(); self.say(f'Main effects of each option (per game against the current tactic; ridge, λ = {lam}):'); self.say()
-        self.say('| Change | xPts | ± | xGD |'); self.say('|---|---|---|---|')
+        self.say(f'| Change | {a.objective} | ± | xGD |'); self.say('|---|---|---|---|')
         for i in order[:10] + [i for i in order[-5:] if i not in order[:10]]:
             self.say(f'| {self.describe(opts[i])} | {w[i]:+.3f} | {se[i]:.3f} | {wg[i]:+.3f} |')
         # pairwise interactions among the strongest options, with the penalty chosen by cross-validation
@@ -388,14 +407,14 @@ class Search:
         self.say(); self.say(f'Confirmation: the {len(cands)} best predicted combinations against the current tactic on fresh seeds '
                              f'({fc}-{fc + nc - 1}, {len(ck)} paired matches each):'); self.say()
         self.play([(inc, ck)] + [(self.apply(inc, chs), ck) for chs, _ in cands]); res = []
-        self.say('| Changes | Predicted xPts | xPts (t) | xGD (t) | Points (t) |'); self.say('|---|---|---|---|---|')
+        ms = list(dict.fromkeys((a.objective, 'xPts', 'win', 'xGD')))
+        self.say(f'| Changes | Predicted {a.objective} | ' + ' | '.join(f'{m} (t)' for m in ms) + ' |'); self.say('|---' * (len(ms) + 2) + '|')
         for chs, p in cands:
-            c = self.apply(inc, chs); s = {m: self.stat(c, inc, ck, m) for m in ('xPts', 'xGD', 'pts')}; res.append((s, chs, c))
-            self.say(f"| {'; '.join(self.describe(x) for x in chs)} | {p:+.3f} | {s['xPts'][0]:+.3f} ({s['xPts'][1]:+.1f}) | "
-                     f"{s['xGD'][0]:+.3f} ({s['xGD'][1]:+.1f}) | {s['pts'][0]:+.3f} ({s['pts'][1]:+.1f}) |")
-        s, chs, c = max(res, key=lambda x: x[0]['xPts'][0])
+            c = self.apply(inc, chs); s = {m: self.stat(c, inc, ck, m) for m in ms}; res.append((s, chs, c))
+            self.say(f"| {'; '.join(self.describe(x) for x in chs)} | {p:+.3f} | " + ' | '.join(f'{s[m][0]:+.3f} ({s[m][1]:+.1f})' for m in ms) + ' |')
+        s, chs, c = max(res, key=lambda x: x[0][a.objective][0])
         self.say()
-        if s['xPts'][1] < a.keep_t: self.say(f'Nothing held up on fresh seeds (needs t >= {a.keep_t}).'); self.say(); return None
+        if s[a.objective][1] < a.keep_t: self.say(f'Nothing held up on fresh seeds (needs t >= {a.keep_t}).'); self.say(); return None
         self.say(f"Kept: {'; '.join(self.describe(x) for x in chs)}."); self.say()
         return c, chs
 
@@ -417,19 +436,25 @@ class Search:
     def final(self, best):
         self.say('## Result'); self.say()
         if best == self.start: self.say('No combination beat your tactic.'); self.write(best); return
-        n = self.per_match(self.a.final, self.held); keys = self.keys(self.held, 1, n)
+        same = self.a.holdout == ['none']; n = self.per_match(self.a.final, self.held); keys = self.keys(self.held, 5001 if same else 1, n)
         self.play([(self.start, keys), (best, keys)])
         changed = [self.describe(('TI', int(k), v)) for k, v in best['instructions'].items() if self.start['instructions'].get(k) != v]
         if best['mentality'] != self.start['mentality']: changed.append(self.describe(('M', best['mentality'])))
         self.say('Changes from your tactic: ' + '; '.join(changed) + '.'); self.say()
-        self.say(f'Checked on the held-out matches ({", ".join(m[0] for m in self.held)}; seeds 1-{n}), per game:'); self.say()
+        self.say(f'Checked on {"fresh seeds of the search matches" if same else "the held-out matches"} ({", ".join(m[0] for m in self.held)}; '
+                 f'seeds {keys[0][1]}-{keys[0][1] + n - 1}), per game:'); self.say()
         self.say('| | ' + ' | '.join(MEASURES) + ' |'); self.say('|---' * (len(MEASURES) + 1) + '|')
         a, b = self.data[self.key(best)], self.data[self.key(self.start)]
         ks = [k for k in keys if k in a and k in b]; avg = lambda d, m: sum(d[k][m] for k in ks) / len(ks)
         self.say('| Your tactic | ' + ' | '.join(f'{avg(b, m):.2f}' for m in MEASURES) + ' |')
         self.say('| Best found | ' + ' | '.join(f'{avg(a, m):.2f}' for m in MEASURES) + ' |')
         self.say('| Difference (t) | ' + ' | '.join('{:+.2f} ({:+.1f})'.format(*self.stat(best, self.start, ks, m)[:2]) for m in MEASURES) + ' |')
-        self.say(); self.say(f'{len(ks)} paired matches against opponents the search never played. Both at the same familiarity; '
+        if len(self.held) > 1:
+            self.say(); self.say(f'By match ({"; ".join(MEASURES[:4])}):'); self.say()
+            for name, _, _ in self.held:
+                kk = [k for k in ks if k[0] == name]; av = lambda d: ' / '.join(f'{sum(d[k][m] for k in kk) / len(kk):.3f}' for m in MEASURES[:4])
+                self.say(f'- {name}: your tactic {av(b)}; best found {av(a)}')
+        self.say(); self.say(f'{len(ks)} paired matches' + (' on seeds the search never used.' if same else ' against opponents the search never played.') + ' Both at the same familiarity; '
                              'in the game, changed instructions also have to be learned (switching cost not included yet).')
         self.write(best)
 
@@ -452,9 +477,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('out'); p.add_argument('--team', required=True)
     p.add_argument('--match', nargs='+', help='saved match files instead of all of the team\'s saved matches')
-    p.add_argument('--holdout', nargs='+', help='opponents (or match names) kept for the final check (default: the opponents of every third match by date; every match against them is held out)')
+    p.add_argument('--holdout', nargs='+', help='opponents (or match names) kept for the final check (default: the opponents of every third match by date; every match against them is held out); none: one fixture, checked on fresh seeds')
     p.add_argument('--start-tactic', help='start from this tactic (FILE.fmf or preset:STYLE) instead of your saved one')
-    p.add_argument('--familiarity', type=int, default=70)
+    p.add_argument('--familiarity', type=int, default=70, help='tactical areas held at this value for every candidate; 0 keeps the match\'s own')
     p.add_argument('--combos', type=int, default=400, help='random variations screened per round')
     p.add_argument('--pairs', type=int, default=20, help='paired matches per screened variation')
     p.add_argument('--cells', type=int, default=300, help='paired matches the current tactic plays in each screen (the variations sample them)')
@@ -470,6 +495,8 @@ def main():
     p.add_argument('--max-changes', type=int, default=4, help='most instruction changes in one candidate (a first run: 12+ change\n'
                    'combinations the model liked failed on fresh seeds)')
     p.add_argument('--keep-t', type=float, default=2.5, help='t needed on fresh seeds to keep the best of the confirmed candidates')
+    p.add_argument('--objective', default='xPts', choices=('xPts', 'xWin'), help='what the search maximises: expected points, or the probability of winning (both from xG)')
+    p.add_argument('--no-mentality', action='store_true', help='leave mentality alone (in a saved instant-result match the match plan sets it at kick-off)')
     p.add_argument('--only', nargs='+', help='search only these team instructions (English names); mentality is then left alone')
     p.add_argument('--workers', type=int, default=6)
     a = p.parse_args()

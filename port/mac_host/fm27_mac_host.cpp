@@ -317,8 +317,13 @@ static unsigned job_serial = 0;   // counts matches in this process (worker mode
 // Research: FM27_MAC_HOLD_MENTALITY="side:value[,side:value]" (value 1-7) holds that side's team mentality for the
 // whole match: written into the live tactic before and after every engine step. Whatever else changes it (the
 // in-match manager resets it at kick-off and moves it with the score) is undone and counted (Study 46).
+// The scenario's team-instruction edits are held through the match (default; FM27_MAC_HOLD_INSTRUCTIONS=0 turns it off):
+// on FM27 27.1 a saved match's match plan puts its own copy of the tactic back at kick-off, undoing them.
+static const bool hold_instructions = !getenv("FM27_MAC_HOLD_INSTRUCTIONS") || strcmp(getenv("FM27_MAC_HOLD_INSTRUCTIONS"), "0") != 0;
+static unsigned instr_overrides[2] = {0, 0}; static int instr_first_clock[2] = {-1, -1};
 static int hold_mentality[2] = {0, 0}; static unsigned hold_overrides[2] = {0, 0}; static int hold_first_clock[2] = {-1, -1};
 static void mentality_hold_begin() {
+    instr_overrides[0] = instr_overrides[1] = 0; instr_first_clock[0] = instr_first_clock[1] = -1;
     hold_mentality[0] = hold_mentality[1] = 0; hold_overrides[0] = hold_overrides[1] = 0; hold_first_clock[0] = hold_first_clock[1] = -1;
     if (const char* v = getenv("FM27_MAC_HOLD_MENTALITY")) {
         unsigned side, value; const char* p = v;
@@ -658,6 +663,8 @@ static int native_match() {
             desktop_player_totals(match);
             for (unsigned side = 0; side < 2; side++) if (hold_mentality[side])
                 LOG("{\"event\":\"research_mentality_held\",\"side\":%u,\"value\":%d,\"overrides\":%u,\"first_clock\":%d}", side, hold_mentality[side], hold_overrides[side], hold_first_clock[side]);
+            for (unsigned side = 0; side < 2; side++) if (instr_any[side] && hold_instructions)
+                LOG("{\"event\":\"research_instructions_held\",\"side\":%u,\"overrides\":%u,\"first_clock\":%d}", side, instr_overrides[side], instr_first_clock[side]);
             for (unsigned side = 0; side < 2; side++)
                 LOG("{\"event\":\"native_mentality_span\",\"side\":%u,\"kickoff\":%u,\"full_time\":%u,\"input_flag\":%u}", side, start_mentality[side],
                     manager_of(team_of(match, side))[mg_creator_live + 0x25], *(uint32_t*)(manager_of(team_of(match, side)) + mg_input_flags) & 1u);
@@ -687,9 +694,47 @@ static int native_match() {
         int target = std::min(tick + tick_step, 47995);
         execution_apply(match, true);
         for (unsigned side = 0; side < 2; side++) if (hold_mentality[side]) manager_of(team_of(match, side))[mg_creator_live + 0x25] = (unsigned char)hold_mentality[side];
+        // Research: FM27_MAC_TACTIC_TRACE=1 logs each side's tactic block (the plan rows, derived settings and creator,
+        // manager mg_creator_live-0x98 to +0x28) before the first step and whenever it changes.
+        static bool tactic_trace = getenv("FM27_MAC_TACTIC_TRACE") != nullptr; static unsigned char trace_last[2][0xc0]; static unsigned trace_job = 0;
+        auto trace_block = [&](const char* when) {
+            for (unsigned side = 0; side < 2; side++) {
+                auto p = manager_of(team_of(match, side)) + mg_creator_live - 0x98;
+                if (trace_job == job_serial && !memcmp(p, trace_last[side], 0xc0)) continue;
+                memcpy(trace_last[side], p, 0xc0);
+                fprintf(log_file, "{\"event\":\"research_tactic_block\",\"side\":%u,\"when\":\"%s\",\"clock\":%d,\"hex\":\"", side, when, *(int*)(match + m_clock));
+                for (unsigned i = 0; i < 0xc0; i++) fprintf(log_file, "%02x", p[i]);
+                // the pointer at creator+0x18 and 0x900 bytes around its target (the match plan's entries?)
+                unsigned char* q = *(unsigned char**)(p + 0x98 + 0x18); std::vector<unsigned char> buf(0x900);
+                bool ok = q && safe_copy(q - 0x300, buf.data(), buf.size());
+                fprintf(log_file, "\",\"ptr\":\"%p\",\"around\":\"", (void*)q);
+                if (ok) for (auto c : buf) fprintf(log_file, "%02x", c);
+                fputs("\"}\n", log_file);
+            }
+            trace_job = job_serial;
+        };
+        if (tactic_trace) trace_block("before_step");
+        // Line of engagement is read from a derived byte (creator-0x29: low 5, mid 10, high 15), which preparation set
+        // from the edited bits; the match plan resets it at kick-off with the rest, so it is held with the bits.
+        static unsigned loe_job = 0; static int loe_want[2];
+        if (hold_instructions && loe_job != job_serial) {
+            loe_job = job_serial;
+            for (unsigned side = 0; side < 2; side++)
+                loe_want[side] = instr_any[side] && (instr_mask[side][7] & 0xe0) ? manager_of(team_of(match, side))[mg_creator_live - 0x29] : -1;
+        }
         attr_trace::begin_step(match);
         ((void (*)(void*, unsigned, int))at(fn_match_step))(match, 1, target);
         attr_trace::end_step();
+        if (tactic_trace) trace_block("after_step");
+        if (hold_instructions) for (unsigned side = 0; side < 2; side++) if (instr_any[side]) {   // re-impose the scenario's instruction bits
+            auto live = manager_of(team_of(match, side)) + mg_creator_live; bool undone = false;
+            for (unsigned i = 0; i < 16; i++) {
+                unsigned char v = (unsigned char)((live[i] & ~instr_mask[side][i]) | (instr_want[side][i] & instr_mask[side][i]));
+                if (v != live[i]) { live[i] = v; undone = true; }
+            }
+            if (loe_want[side] >= 0 && live[-0x29] != loe_want[side]) { live[-0x29] = (unsigned char)loe_want[side]; undone = true; }
+            if (undone && !instr_overrides[side]++) instr_first_clock[side] = *(int*)(match + m_clock);
+        }
         for (unsigned side = 0; side < 2; side++) if (hold_mentality[side]) {
             auto& m = manager_of(team_of(match, side))[mg_creator_live + 0x25];
             if (m != hold_mentality[side]) { if (!hold_overrides[side]++) hold_first_clock[side] = *(int*)(match + m_clock); m = (unsigned char)hold_mentality[side]; }
