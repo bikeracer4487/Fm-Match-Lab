@@ -585,7 +585,7 @@ def main():
     sub = p.add_subparsers(dest='cmd', required=True)
     b = sub.add_parser('build'); b.add_argument('out'); b.add_argument('--part', choices=('A', 'B', 'D'), required=True)
     b.add_argument('--team', action='append', required=True); b.add_argument('--exclude', action='append', default=[])
-    b.add_argument('--level', type=int, default=12, choices=range(1, 21), metavar='1-20')
+    b.add_argument('--level', type=int, default=12, choices=range(0, 21), metavar='0-20', help='0: squads as saved, not levelled')
     b.add_argument('--configs', type=int, default=15000); b.add_argument('--pilot', type=int, default=2000)
     b.add_argument('--seed', type=int, default=35); b.add_argument('--seeds', type=int, default=125, help='Part D: seeds per match and swap')
     pl = sub.add_parser('pilot'); pl.add_argument('out'); pl.add_argument('--workers', type=int, default=6)
