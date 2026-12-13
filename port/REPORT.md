@@ -885,3 +885,47 @@ high press 15), not from its bits, so when its bits are edited that byte is held
 With the fix, 27 of 28 changes alter the match; the 28th, Line of engagement Mid block, is what the plan already
 plays. Unedited replays are unchanged (no bits to hold). Edited instructions keep their edited value all match;
 the plan's own adjustment of an edited instruction (if the game applies one on top) is not reproduced.
+
+## 27.2.0+2531741 (2026-12-12)
+
+**Mapping.** Steam replaced 27.1.1 with 27.2.0 (x86_64 `LC_UUID` 523F319A-..., arm64 ACF6B30F-..., engine word
+0x1b020001) before a copy of the 27.1.1 slice had been kept, so `update_rvas.py` had no old build to carry the
+addresses from. The mapping is upstream pull request #9 (by google-q-dot): a header per slice, new shifts for the
+player record (+0x5b0 from 0xb80, +0x5ac from 0x1150) and the manager record (−0x18 from 0x6e0, −0x10 from 0x1000),
+the match and team offsets written out for the build, throw-in routines of 0x150 bytes with their flags at
+routine+0x148, and the routine vectors 8 bytes further on.
+
+**Checks made here.**
+- All 52 function addresses of the x86_64 header are function starts (`LC_FUNCTION_STARTS`) of the installed slice,
+  the segment bounds agree with its load commands, and the match constructor (0x4a35ed0) stores 0x1b020001 at +0xa2c.
+- Twelve matches saved by 27.2.0 (five friendlies, seven competitive) replayed on their
+  own seeds: every one finishes, repeats identically, and gives the same score, team statistics and player totals on
+  the arm64 and the x86_64 host. The goals in the player totals add up to the score in all twelve. The user compared
+  score, xG, shots, shots on target and cards with the game's result screens: they match.
+- The arm64 host plays a match in about 2 seconds (x86_64 under Rosetta about 3).
+- A 156-match study (4 matches × 3 seeds, the unchanged match and 12 conditions) accepted and read back attribute, familiarity,
+  tactical-area, effectiveness-record, condition, sharpness, profile, mentality and team-instruction edits; each
+  changed the matches except those the match plan undoes (below).
+- `scripts/setup.py` with the game closed: the catalogue is unchanged from 27.1.1 (29 team-instruction groups, 17
+  player-instruction groups, 79 roles, 21 tweaks). The policy audit gives 1,547 entries, 49 of them different from
+  27.1.1 (Inside Wing Back and others).
+
+**One offset the mapping did not have.** `p_match_condition` (in-match condition, found on 27.1.1 by snapshot search)
+read zeros with the new player shift. The same search on a 27.2.0 match (`FM27_MAC_ROSTER_TRACE`, 0x3000 bytes a
+player): the u16 at 0x2178 equals the saved condition rounded down to 100 for all 40 squad players at kick-off, falls
+through the match for players on the pitch, dips during sprints, and stays put on the bench. That is 4 bytes beyond
+the shifted offset (0x2174); `p_on_pitch` and `p_lineup_slot`, further on, follow the shift. The host sets 0x2178 for
+this build.
+
+**Unchanged behaviour.** The match plan still puts its tactic back at kick-off: with `FM27_MAC_HOLD_INSTRUCTIONS=0`
+Go Long, Play With More Urgency and Get Physical play the saved match seed for seed, while Exploit The Width and
+Pressing trap still change it, as on 27.1.1; with the hold on (default) they all change it. A mentality edit is reset
+to Positive at clock 0, and `FM27_MAC_HOLD_MENTALITY` holds it (span 5 -> 1 and 5 -> 7 on a test match).
+
+**Open.**
+- Six of the 18 Tactical Tweaks play the saved match seed for seed: the five made only of player instructions (Keep
+  It Simple, Make Something Happen, Express Yourself, Engage Your Opponent, Ease Off), which the instruction hold
+  does not cover, and Press Aggressively (team instructions). Not compared with 27.1.1, so this may not be new.
+- Match sharpness (player+P_(0xc88)) now rises while a player is on the pitch (for example 9750 at kick-off, 9785
+  after 5 minutes, 10000 at full time; substitutes rise from when they come on; the stored value at P_(0xc72) stays).
+  Study 36 read no change in it during a match on 27.1.1.

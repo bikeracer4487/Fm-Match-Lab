@@ -22,6 +22,11 @@ install and drives the original match engine headlessly. Technical details, evid
 
   27.1.0 moved most functions and grew two records the host reads (the player record and the manager record);
   `port/map/offset_carry.py` carried the field offsets, and the host applies them for that build (x86_64 for now).
+  27.2.0 moved the records again (player, manager, team and match objects; the throw-in routines grew by 8 bytes);
+  its mapping, for both the arm64 and the x86_64 slice, came from upstream pull request #9 and was checked here:
+  twelve matches saved by 27.2.0 replay with the game's own score, xG, shots and cards, identically on both
+  slices (`port/REPORT.md`, "27.2.0+2531741"). The in-match condition field moved 4 bytes more than its
+  neighbours and is set for that build by itself.
   Saved matches from 27.0.1 open and play on it; levels are close (300 replays: 1.85 against 1.97 points per game,
   the same xG, about 1.6 more shots a match). The 27.0.1 hotfix moved two data constants and nothing the match engine uses; 36 of 36 matches played on the previous
   build replay identically on it. On a build not in this table, `scripts/setup.py` stops with "Unsupported FM27
