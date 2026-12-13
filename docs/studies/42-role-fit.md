@@ -1,6 +1,9 @@
 # Study 42: does a player's fit to his role matter?
 
 **Status:** done, 3 December 2026, FM27 27.1.1. 23,968 random replays.
+- **Rerun:** Study 45, Part C (`45-roles-and-duties.md`) repeated the role draw at the game's duties. 6 of the 18
+  role effects at |t| ≥ 2 here hold; Poacher, Channel Forward, Target Forward, Channel Midfielder and No-Nonsense
+  Centre-Back do not.
 
 **Question.** Until 3 December the lineup app gave the role score 30% of every outfield rating (`roleShare`, a
 derived number). Its own scoring of Studies 38 and 40 then put the share at 0.04-0.08, and it moved to 0.05.
@@ -37,7 +40,8 @@ The results were then set against the app's own position and role scores for the
   - **the man:** the saved one two thirds of the time. Otherwise another squad member's whole record (attributes,
     profile, ratings, feet) is copied in, as in Study 38's "both" arm.
 - **A changed role:**
-  - takes its default duty;
+  - takes duty bits 0 ("none"; the lab's editor calls it the default duty). Study 45 found that FM27 gives each role one
+    duty and that no game-written tactic has duty 0; Study 45, Part C, reruns the role effects at the game's duties;
   - keeps the slot's player instructions that the new role allows, as the game does;
   - the other instructions go back to the default.
 - **Draws per configuration:** on average 5.0 in-possession roles, 5.0 out-of-possession roles and 3.3 men changed.
@@ -51,11 +55,10 @@ The results were then set against the app's own position and role scores for the
   - Study 35's familiarity rule, for the man moved.
   - In the "roles" fit, a dummy for each role at each slot group and phase. It takes out what a role does whoever plays it.
   - The implied role share is b_role ÷ (b_position + b_role).
-- **Roles not drawn:** the app's catalogue spells three roles differently from the lab's labels, so the harness could
-  not score them:
-  - Half-Back (in possession, DM) is "Half Back" in the app;
-  - Wide Cover Central Midfielder (out of possession, M(C)) is "Wide Covering Central Midfielder";
-  - Wide Cover Defensive Midfielder (out of possession, DM) is "Wide Covering Defensive Midfielder".
+- **Roles not drawn:** the lab's labels for three roles did not match the app's catalogue, so the harness could not
+  score them: Half Back (in possession, DM), Wide Covering Central Midfielder (out of possession, M(C)) and Wide Covering
+  Defensive Midfielder (out of possession, DM). The app's spellings are the game's own; the lab's labels ("Half-Back",
+  "Wide Cover …") came from its own spelling of the game's role ids (corrected by Study 45, Part 0).
 - **Pilot (passed):**
   - 120 role cells read back from the engine's own tactical slots, with 0 mismatches;
   - 100% of replays gave results;
@@ -112,7 +115,7 @@ roles drawn there). Only roles with |t| ≥ 2 are listed; the full list is in `r
 ## Caveats
 
 - **One squad and its saved tactic.**
-  - The role effects are for this tactic, these men and the default duty.
+  - The role effects are for this tactic, these men and a changed role at duty 0 ("none"), which the game never uses (Study 45).
   - The slot's other instructions were reset where the new role does not allow them.
   - A role's effect may change with the rest of the tactic.
 - **Fitness 100% throughout.**
