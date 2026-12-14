@@ -38,6 +38,7 @@ arm) and `report` then prints them beside the results. Two arms are chosen by th
 
   near20, far20   every outfield starter: slot ratings 1, every other outfield rating 1, except one other position at 20:
                the one that keeps his number highest (near) or lowest (far)
+  two20        the same with both of those positions at 20 (Study 48: is the best other position what counts?)
 
   .venv/bin/python $P numbers runs/s47 [--workers 4]
   .venv/bin/python $P relations runs/s47rel --team "Your Club" [--exclude Friendly] [--matches 30]   # no replays: which
@@ -95,6 +96,9 @@ def arm(base, side, xi, slots, name, fields, pick=None):
                     if k not in (a, b): r[k] = 1
             elif part.startswith('all'):
                 for k in OUTFIELD_IDS: r[k] = int(part[3:])
+            elif part.startswith('two'):   # Study 48: natural in both the near and the far position
+                for k in OUTFIELD_IDS: r[k] = 1
+                r[pick['near'][n]] = r[pick['far'][n]] = int(part[3:])
             elif part.startswith(('near', 'far')):
                 for k in OUTFIELD_IDS: r[k] = 1
                 r[pick[part.rstrip('0123456789')][n]] = int(part.lstrip('nearf'))
@@ -230,7 +234,7 @@ def build(a):
         saved = [[base['teams'][side]['players'][i]['attributes'][r] for r in s] for i, s in zip(xi, slots)]
         matches.append({'name': name, 'path': str(Path(path).resolve()), 'side': side, 'competition': Path(path).parent.name, 'xi': xi, 'slots': slots,
                         'saved': saved, 'split': sum(x != y for x, y in slots)})
-        pick = near_far(A, base, matches[-1]['path'], side, xi, slots, out / 'work_numbers' / str(k)) if any(x.startswith(('near', 'far')) for x in arms) else None
+        pick = near_far(A, base, matches[-1]['path'], side, xi, slots, out / 'work_numbers' / str(k)) if any(x.startswith(('near', 'far', 'two')) for x in arms) else None
         if pick: matches[-1]['pick'] = pick
         for name_ in arms:
             if name_.startswith(('ip', 'oop')) and not matches[-1]['split']: continue

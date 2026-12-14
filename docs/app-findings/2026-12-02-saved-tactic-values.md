@@ -325,3 +325,5 @@ backs against the app's WB, when they play at D (L)/D (R).
 - The "Now (app)" columns are as at commit 7228d6b. The app's commits of 3 December (e886617, fd9edbd) have since set DM Jumping
   Reach 0.3 and Acceleration 1.1, D (C) Stamina 0.5 and AM (L)/AM (R) Stamina 1.5, and taken its league points from
   this study.
+- 14 December 2026: Study 50 measured Finishing again in paired arms (`2026-12-14-finishing-by-level.md`): 0.13 real points a
+  season a level for a striker and 0.07 for a wide attacking midfielder, in place of this file's 0.23 and 0.22.
