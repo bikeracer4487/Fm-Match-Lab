@@ -5,7 +5,7 @@ install and drives the original match engine headlessly. Technical details, evid
 
 ## Requirements
 
-- macOS on Apple Silicon or Intel. On builds 27.0.1 (2503222) and 27.2.0 (2531741) the host is built natively for Apple Silicon (arm64,
+- macOS on Apple Silicon or Intel. On builds 27.0.1 (2503222), 27.2.0 (2531741) and 27.2.1 (2536568) the host is built natively for Apple Silicon (arm64,
   about 1.3x faster than under Rosetta, identical results); on the older builds, or with
   `scripts/build_native_mac.py --arch x86_64`, it is an x86_64 binary that runs under Rosetta 2 on Apple Silicon.
 - FM27 installed through Steam, one of the mapped builds. The host refuses any other: it checks the x86_64 slice's
@@ -19,6 +19,7 @@ install and drives the original match engine headlessly. Technical details, evid
   | 27.1.0+2505117 (18 November update) | `864625AF-9AA9-3254-8EC5-47E9D486132A` | 0x1b010000 |
   | 27.1.1+2511875 (24 November hotfix) | `D1D81C1A-44AD-3342-B6D4-B8DDF2EA6B61` | 0x1b010001 |
   | 27.2.0+2531741 | `523F319A-C8DA-3ECC-AD7F-BCCFAA17FE67` | 0x1b020001 |
+  | 27.2.1+2536568 (15 December hotfix) | `0C3C149C-84F0-3E0D-92F7-773921574D79` | 0x1b020001 |
 
   27.1.0 moved most functions and grew two records the host reads (the player record and the manager record);
   `port/map/offset_carry.py` carried the field offsets, and the host applies them for that build (x86_64 for now).
@@ -27,6 +28,9 @@ install and drives the original match engine headlessly. Technical details, evid
   twelve matches saved by 27.2.0 replay with the game's own score, xG, shots and cards, identically on both
   slices (`port/REPORT.md`, "27.2.0+2531741"). The in-match condition field moved 4 bytes more than its
   neighbours and is set for that build by itself.
+  27.2.1 keeps the engine version word and every layout except the player record, which is 0x20 bytes shorter
+  from before the fields the host uses (both slices, `port/REPORT.md`, "27.2.1+2536568"). Matches saved by 27.2.0
+  replay identically on it (190 of 190), so 27.2 study results carry over.
   Saved matches from 27.0.1 open and play on it; levels are close (300 replays: 1.85 against 1.97 points per game,
   the same xG, about 1.6 more shots a match). The 27.0.1 hotfix moved two data constants and nothing the match engine uses; 36 of 36 matches played on the previous
   build replay identically on it. On a build not in this table, `scripts/setup.py` stops with "Unsupported FM27
@@ -149,7 +153,10 @@ changed, through call sites in already-matched callers. Data addresses are voted
 `write_build_header.py` refuses unresolved conflicts, and reads the engine version word from the new match
 constructor. Before it, run `port/map/exec_locate.py OLD_SLICE NEW_SLICE 0x4dd5f80 0x4ad49c0 > <build>/exec_locate.json`
 to locate the tactical-effectiveness builder and sampler (it compares the builder's record stores; check a changed
-sampler by hand, as in `port/REPORT.md`). `write_build_header.py` picks the result up. `scripts/build_catalog.py` (run by `setup.py`)
+sampler by hand, as in `port/REPORT.md`). `write_build_header.py` picks the result up. For the arm64 slice, carry the
+previous build's arm64 header the same way: `port/map/update_rvas_arm64.py OLD_ARM64 NEW_ARM64
+port/mac_host/fm27_mac_arm64_<old>.h > <build>/rva_update_arm64.json`, then `write_build_header.py` on that file and the
+new arm64 slice (it writes `fm27_mac_arm64_<build>.h`). Struct offsets: `port/map/offset_carry.py` on the x86_64 slices. `scripts/build_catalog.py` (run by `setup.py`)
 generates the build's player-instruction policy table from the game (`--policy-audit`), with FM27 closed. Then add the build to `BUILDS` in `scripts/build_native_mac.py` and to the `#elif` list in
 `fm27_mac_x86_64.h`, rebuild, and validate as below. For 27.0.1 every function the host calls was found (38 by
 signature, 12 by callers, 1 tie settled by callers), and all 18 data addresses agreed in 3-12 of 3-12 references.

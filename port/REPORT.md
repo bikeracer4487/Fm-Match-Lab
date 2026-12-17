@@ -929,3 +929,46 @@ to Positive at clock 0, and `FM27_MAC_HOLD_MENTALITY` holds it (span 5 -> 1 and 
 - Match sharpness (player+P_(0xc88)) now rises while a player is on the pitch (for example 9750 at kick-off, 9785
   after 5 minutes, 10000 at full time; substitutes rise from when they come on; the stored value at P_(0xc72) stays).
   Study 36 read no change in it during a match on 27.1.1.
+
+## 27.2.1+2536568 (2026-12-17)
+
+**Mapping.** Steam installed the 15 December hotfix 27.2.1 (x86_64 `LC_UUID` 0C3C149C-..., arm64 82818D44-...). Upstream
+had no commit or pull request for it. The engine version word is unchanged (0x1b020001 in both constructors), so the
+game still labels these matches 27.2. Addresses were carried from the kept 27.2.0 slices
+(`private/mapping/27.2.0-2531741/`):
+- x86_64, `update_rvas.py` with the 27.2.0 header as the old addresses: all 52 functions by signature (three
+  signature ties settled by neighbours), every one confirmed by its callers (1/1 to 12/12), no conflicts; all 18 data
+  addresses agree in every reference (1/1 to 12/12). Functions moved by 0, −0x30, −0x2e0, −0x2f0 or −0x20 in runs;
+  two constants in `__const` moved +0xf0 and +0x100. `exec_locate.py`: the effectiveness builder's record stores and the
+  sampler's operands are unchanged.
+- arm64, the new `port/map/update_rvas_arm64.py` (the same method on arm64 instruction words: PC-relative fields
+  masked, then immediate offsets, then MOVZ/MOVK; callers through BL; data through ADRP+ADD/LDR pairs): all 52
+  functions (one tie settled by neighbours and callers), no conflicts, all 18 data addresses 1/1 to 12/12. The
+  displacements follow the same runs as x86_64.
+
+**Layout.** `offset_carry.py` on the x86_64 slices (6,130 paired functions): every player-record offset the host uses
+from 27.2.0's 0x1160 on moved −0x20 (0x1288 → 0x1268 1064/1065, 0x1360 → 0x1340 1110/1111, 0x23d3 → 0x23b3
+1049/1049, 0x23fd → 0x23dd 439/439; in-match condition 0x2178 → 0x2158 44/44); offsets below 0x1100 (the attributes at
+0x478 103/103) stay. Match (0x15380 1231/1231, 0x154ec 3715/3715, 0xa2c 916/916), team (0x140, 0x648, 0x6a8, 0x746)
+and manager (0x298 1101/1101, 0x30c0 107/107, 0x3511 40/40) offsets are unchanged. On arm64, immediate offsets
+compared in 6,012 paired functions (stack and ADRP page offsets left out) give −0x20 as the only systematic move
+(672 votes, all in the player record's range: 0x2178 → 0x2158 4/4, 0x1360 → 0x1340, 0x1160 → 0x1140), and the match,
+team and manager offsets unchanged. The host applies −0x20 to the 27.2.0 player shift for this build
+(`P_`: +0x58c from 0x1150, +0x590 from 0xb80) and sets the condition at 0x2158; everything else is as on 27.2.0
+(`FM27_MAC_27_2`).
+
+**Checks.**
+- `scripts/setup.py` with the game closed: the catalogue is unchanged (29 team-instruction groups, 17
+  player-instruction groups, 79 roles, 21 tweaks); the policy audit, on the arm64 and the x86_64 host, reproduces
+  27.2.0's 1,547 entries for 0x1b020001 exactly.
+- Ten matches saved by 27.2.1 (five friendlies, five competitive) replayed on their own seeds: all finish, repeat
+  identically, and give the same score, team statistics and player totals on both hosts. The goals in the player
+  totals add up to the score in nine; the tenth has an own goal (incident type 2), which the totals rightly credit to
+  no home player. Kick-off condition is the saved value in hundreds for every squad player, and it falls through the
+  match for those on the pitch. arm64 about 1.8 seconds a match, x86_64 about 3.
+- Matches saved by 27.2.0 play identically on 27.2.1: Study 50's 19 reference jobs (27.2.0 saves), 10 seeds each,
+  190 of 190 equal to the 27.2.0 results in goals, score, xG, shots, cards and substitutions.
+- A 180-match study (4 matches × 3 seeds, the unchanged match and 14 conditions): attribute, familiarity, area,
+  effectiveness-record, condition, sharpness, profile, mentality +1 and team-instruction edits all change the matches.
+  Mentality −2 and Press Aggressively play the unchanged match seed for seed. As on 27.2.0, the mentality edit is read
+  at kick-off and reset to Positive at clock 0, and `FM27_MAC_HOLD_MENTALITY` holds it (span 5 → 1 and 5 → 7).
